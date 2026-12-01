@@ -45,24 +45,11 @@ footer{border-top:1px solid var(--line);padding:30px 0;color:var(--muted);font-s
 <div class="note"><strong>Punto clave:</strong> recibir el dinero y reconocer el ingreso no necesariamente ocurren en el mismo momento. El anticipo se aplica cuando se produce la operación que corresponde reconocer contablemente.</div>
 <h2>Ejemplo práctico</h2>
 <p>Una empresa emite una factura por un anticipo de S/ 11,800 correspondiente a una operación gravada con IGV. Para efectos ilustrativos, la base del anticipo es S/ 10,000 y el IGV es S/ 1,800.</p>
-<h3>1. Emisión de la factura por el anticipo</h3>
-<div class="entry"><div class="article-table-scroll" tabindex="0" role="region" aria-label="Tabla de datos con desplazamiento horizontal"><table><thead><tr><th>Cuenta PCGE</th><th>Debe</th><th>Haber</th></tr></thead><tbody>
-<tr><td>121 Facturas, boletas y otros comprobantes por cobrar</td><td>S/ 11,800</td><td>—</td></tr>
-<tr><td>122 Anticipos de clientes</td><td>—</td><td>S/ 10,000</td></tr>
-<tr><td>401 Gobierno nacional – IGV</td><td>—</td><td>S/ 1,800</td></tr>
-</tbody></table></div></div>
+<div class="entry"><h3>Asiento 1: Emisión de factura por anticipo</h3><div class="article-table-scroll" tabindex="0" role="region" aria-label="Tabla de datos con desplazamiento horizontal"><table><thead><tr><th>Cuenta PCGE</th><th>Debe (S/)</th><th>Haber (S/)</th></tr></thead><tbody><tr><td>121 Facturas, boletas y otros comprobantes por cobrar</td><td>11,800.00</td><td>—</td></tr><tr><td>122 Anticipos de clientes</td><td>—</td><td>10,000.00</td></tr><tr><td>401 Gobierno nacional – IGV</td><td>—</td><td>1,800.00</td></tr><tr><th>Total</th><th>11,800.00</th><th>11,800.00</th></tr></tbody></table></div><p><strong>Glosa:</strong> Por el reconocimiento del anticipo facturado y del IGV correspondiente.</p></div>
 <p>La <strong>121</strong> reconoce la cuenta por cobrar originada por la factura emitida; la <strong>122</strong> registra el anticipo del cliente; y la <strong>401</strong> recoge el IGV de la operación.</p>
-<h3>2. Cobro de la factura de anticipo</h3>
-<div class="entry"><div class="article-table-scroll" tabindex="0" role="region" aria-label="Tabla de datos con desplazamiento horizontal"><table><thead><tr><th>Cuenta PCGE</th><th>Debe</th><th>Haber</th></tr></thead><tbody>
-<tr><td>104 Cuentas corrientes en instituciones financieras</td><td>S/ 11,800</td><td>—</td></tr>
-<tr><td>121 Facturas, boletas y otros comprobantes por cobrar</td><td>—</td><td>S/ 11,800</td></tr>
-</tbody></table></div></div>
-<h3>3. Aplicación del anticipo cuando se concreta la venta</h3>
+<div class="entry"><h3>Asiento 2: Cobro de factura de anticipo</h3><div class="article-table-scroll" tabindex="0" role="region" aria-label="Tabla de datos con desplazamiento horizontal"><table><thead><tr><th>Cuenta PCGE</th><th>Debe (S/)</th><th>Haber (S/)</th></tr></thead><tbody><tr><td>104 Cuentas corrientes en instituciones financieras</td><td>11,800.00</td><td>—</td></tr><tr><td>121 Facturas, boletas y otros comprobantes por cobrar</td><td>—</td><td>11,800.00</td></tr><tr><th>Total</th><th>11,800.00</th><th>11,800.00</th></tr></tbody></table></div><p><strong>Glosa:</strong> Por el cobro de la factura de anticipo mediante depósito bancario.</p></div>
 <p>Cuando se entrega el bien o se presta el servicio, el anticipo deja de representar una obligación pendiente y se aplica contra el ingreso que corresponda. Si se trata de una venta de mercaderías y el anticipo cubre toda la base imponible:</p>
-<div class="entry"><div class="article-table-scroll" tabindex="0" role="region" aria-label="Tabla de datos con desplazamiento horizontal"><table><thead><tr><th>Cuenta PCGE</th><th>Debe</th><th>Haber</th></tr></thead><tbody>
-<tr><td>122 Anticipos de clientes</td><td>S/ 10,000</td><td>—</td></tr>
-<tr><td>701 Mercaderías</td><td>—</td><td>S/ 10,000</td></tr>
-</tbody></table></div></div>
+<div class="entry"><h3>Asiento 3: Aplicación del anticipo a la venta</h3><div class="article-table-scroll" tabindex="0" role="region" aria-label="Tabla de datos con desplazamiento horizontal"><table><thead><tr><th>Cuenta PCGE</th><th>Debe (S/)</th><th>Haber (S/)</th></tr></thead><tbody><tr><td>122 Anticipos de clientes</td><td>10,000.00</td><td>—</td></tr><tr><td>701 Mercaderías</td><td>—</td><td>10,000.00</td></tr><tr><th>Total</th><th>10,000.00</th><th>10,000.00</th></tr></tbody></table></div><p><strong>Glosa:</strong> Por la aplicación del anticipo al ingreso por venta de mercaderías al concretarse la operación.</p></div>
 <p>Si la operación corresponde a servicios u otro tipo de ingreso, debe utilizarse la cuenta de ingresos que corresponda a la naturaleza de la transacción. Si existe un saldo adicional por facturar, el asiento deberá incorporar dicho importe y el IGV de la parte pendiente.</p>
 <h2>¿El anticipo genera IGV?</h2>
 <p>En operaciones gravadas, el aspecto contable y el tributario deben analizarse por separado. SUNAT recoge que, para efectos del IGV, los anticipos recibidos pueden originar el nacimiento de la obligación tributaria y deben documentarse conforme a las reglas aplicables a la operación.</p>
