@@ -4,4 +4,36 @@ const lima=()=>{const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/L
 const cache=new Map();
 function parse(p){const m=/^(\d{1,2})\.?\s*([a-záéíóú]{3})\.?\s*(\d{2}|\d{4})$/i.exec(String(p.name).trim());if(!m)return null;const mo=months.indexOf(m[2].toLowerCase().replace('sep','set'));if(mo<0)return null;const y=Number(m[3])+(m[3].length===2?2000:0);const v=p.values;if(!Array.isArray(v)||v.length!==2||v.some(x=>!/^\d+(\.\d+)?$/.test(String(x))||Number(x)<=0))return null;return {date:y+'-'+String(mo+1).padStart(2,'0')+'-'+m[1].padStart(2,'0'),buy:Number(v[0]),sell:Number(v[1])};}
 async function series(start,end){const key=start+'/'+end;const cached=cache.get(key);if(cached&&Date.now()-cached.at<900000)return cached.rows;const r=await fetch('https://estadisticas.bcrp.gob.pe/estadisticas/series/api/PD04639PD-PD04640PD/json/'+key,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('upstream '+r.status);const j=await r.json();const names=j.config?.series?.map(s=>s.name)||[];if(names.length!==2||!names[0].includes('Compra')||!names[1].includes('Venta'))throw Error('series');const rows=(j.periods||[]).map(parse).filter(x=>x&&x.date>=start&&x.date<=end).sort((a,b)=>a.date.localeCompare(b.date));if(!rows.length)throw Error('empty');if(cache.size>12)cache.clear();cache.set(key,{at:Date.now(),rows});return rows;}
-module.exports=async function(context,req){try{const today=lima();if(!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error('date');const current=Number(today.slice(0,4)),year=Number(req.query.year||current);if(!Number.isInteger(year)||year<2020||year>current){context.res={status:400,body:{error:'Año no válido'}};return;}const start=date(new Date(Date.parse(today+'T00:00:00Z')-15*86400000));const end=year===current?today:year+'-12-31';const results=await Promise.allSettled([series(start,today),series(year+'-01-01',end)]);const recent=results[0].status==='fulfilled'?results[0].value:[];const historical=results[1].status==='fulfilled'?results[1].value:[];const sbs=recent.at(-1)||null,sunat=recent.filter(r=>r.date<today).at(-1)||null;const closes=Array.from({length:12},(_,i)=>{const month=year+'-'+String(i+1).padStart(2,'0');const cutoff=date(new Date(Date.UTC(year,i+1,0)));const row=historical.filter(r=>r.date.startsWith(month)).at(-1);return {month,cutoff,status:cutoff>=today?'pending':!row||Date.parse(cutoff)-Date.parse(row.date)>7*86400000?'unavailable':'available',quote:cutoff<today&&row&&Date.parse(cutoff)-Date.parse(row.date)<=7*86400000?row:null};});context.res={status:200,headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'},body:{today,year,sbs,sunat,closes,source:'BCRP · series SBS PD04639PD / PD04640PD',partial:results.some(x=>x.status==='rejected'),checkedAt:new Date().toISOString()}};}catch(e){context.res={status:503,headers:{'Cache-Control':'no-store'},body:{error:'No se pudo consultar la fuente oficial. Intenta nuevamente.'}};}};
+
+const backup=[{"date":"2026-07-31","buy":3.391,"sell":3.4,"source":"Respaldo Sol que Rinde · datos SBS/BCRP, pendiente de contraste directo"},{"date":"2026-08-31","buy":3.357,"sell":3.367,"source":"Respaldo Sol que Rinde · datos SBS/BCRP, pendiente de contraste directo"},{"date":"2026-09-30","buy":3.429,"sell":3.437,"source":"Respaldo Sol que Rinde · datos SBS/BCRP, pendiente de contraste directo"},{"date":"2026-10-30","buy":3.458,"sell":3.467,"source":"Respaldo Sol que Rinde · datos SBS/BCRP, pendiente de contraste directo"},{"date":"2026-11-30","buy":3.462,"sell":3.473,"source":"Respaldo Sol que Rinde · datos SBS/BCRP, pendiente de contraste directo"},{"date":"2026-12-02","buy":3.471,"sell":3.477,"source":"Respaldo Sol que Rinde · datos SBS/BCRP, pendiente de contraste directo"}];
+const plus=(d,n)=>date(new Date(Date.parse(d+'T00:00:00Z')+n*86400000));
+const sunCache=new Map();
+async function sunatRange(start,end){
+ const token=process.env.EXENTIA_CHEQUEA_API_KEY;
+ if(!token)throw Error('SUNAT provider not configured');
+ const key=start+'/'+end,old=sunCache.get(key);
+ if(old&&Date.now()-old.at<3600000)return old.rows;
+ const url='https://api.chequea.pe/api/v1/tipo-cambio/historico?moneda=USD&desde='+start+'&hasta='+end;
+ try{const r=await fetch(url,{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error('SUNAT provider '+r.status);
+ const j=await r.json();if(j.moneda!=='USD'||j.fuente!=='sunat'||!Array.isArray(j.items))throw Error('invalid SUNAT response');
+ const rows=j.items.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)&&x.fecha>=start&&x.fecha<=end&&Number(x.compra)>0&&Number(x.venta)>0&&Number(x.compra)<=Number(x.venta)).map(x=>({date:x.fecha,buy:Number(x.compra),sell:Number(x.venta),closeDate:x.fechaCierre||null,source:'SUNAT vía Chequea'})).sort((a,b)=>a.date.localeCompare(b.date));
+ if(!rows.length)throw Error('empty SUNAT');if(sunCache.size>20)sunCache.clear();sunCache.set(key,{at:Date.now(),rows});return rows;
+ }catch(e){if(old)return old.rows.map(x=>({...x,source:x.source+' · caché temporal'}));throw e;}
+}
+module.exports=async function(context,req){try{const today=lima(),current=Number(today.slice(0,4)),year=Number(req.query.year||current);if(!Number.isInteger(year)||year<2020||year>current){context.res={status:400,body:{error:'Año no válido'}};return;}
+const start=plus(today,-15),end=year===current?today:year+'-12-31',first=year+'-01-01';
+const results=await Promise.allSettled([series(start,today),series(first,end),sunatRange(start,today),sunatRange(first,year===current?today:year+'-12-31'),year<current?sunatRange((year+1)+'-01-01',(year+1)+'-01-01'):Promise.resolve([])]);
+const rows=i=>results[i].status==='fulfilled'?results[i].value:[];
+const official=q=>({...q,source:'SBS vía BCRP'});
+const recent=rows(0).map(official),historical=rows(1).map(official),sunRecent=rows(2),sunHistory=[...rows(3),...rows(4)];
+const sbs=recent.at(-1)||backup.filter(q=>q.date<=today).at(-1)||null;
+const sunat=sunRecent.at(-1)||null;
+const closes=Array.from({length:12},(_,i)=>{const month=year+'-'+String(i+1).padStart(2,'0'),cutoff=date(new Date(Date.UTC(year,i+1,0))),sunDate=plus(cutoff,1),pending=cutoff>=today;
+const row=historical.filter(q=>q.date.startsWith(month)).at(-1);
+const valid=row&&Date.parse(cutoff)-Date.parse(row.date)<=7*86400000;
+const q=pending?null:valid?row:backup.filter(q=>q.date.startsWith(month)&&Date.parse(cutoff)-Date.parse(q.date)<=7*86400000).at(-1)||null;
+const s=pending?null:sunHistory.find(q=>q.date===sunDate)||null;
+return {month,cutoff,sunDate,status:pending?'pending':q||s?'available':'unavailable',quote:q,sunatQuote:s,match:s&&s.closeDate? s.closeDate<=cutoff&&s.closeDate.startsWith(month):null};});
+context.res={status:200,headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'},body:{today,year,sbs,sunat,closes,sunatConfigured:!!process.env.EXENTIA_CHEQUEA_API_KEY,partial:results.some(x=>x.status==='rejected'),checkedAt:new Date().toISOString()}};
+}catch(e){context.res={status:503,headers:{'Cache-Control':'no-store'},body:{error:'Consulta temporalmente no disponible'}};}};
