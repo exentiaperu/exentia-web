@@ -9,7 +9,7 @@ const backup=[{"date":"2026-07-31","buy":3.391,"sell":3.4,"source":"Respaldo Sol
 const plus=(d,n)=>date(new Date(Date.parse(d+'T00:00:00Z')+n*86400000));
 const sunCache=new Map();
 async function sunatRange(start,end){
- const token=process.env.EXENTIA_CHEQUEA_API_KEY;
+ const token=(process.env.EXENTIA_CHEQUEA_API_KEY||'').trim();
  if(!token)throw Error('SUNAT provider not configured');
  const key=start+'/'+end,old=sunCache.get(key);
  if(old&&Date.now()-old.at<3600000)return old.rows;
@@ -21,19 +21,29 @@ async function sunatRange(start,end){
  if(!rows.length)throw Error('empty SUNAT');if(sunCache.size>20)sunCache.clear();sunCache.set(key,{at:Date.now(),rows});return rows;
  }catch(e){if(old)return old.rows.map(x=>({...x,source:x.source+' · caché temporal'}));throw e;}
 }
+async function sunatDaily(today){
+ const token=(process.env.EXENTIA_CHEQUEA_API_KEY||'').trim();
+ if(!token)throw Error('not-configured');
+ const r=await fetch('https://api.chequea.pe/api/v1/tipo-cambio?moneda=USD',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error('http-'+r.status);
+ const j=await r.json();
+ if(j.moneda!=='USD'||j.fuente!=='sunat'||!/^\d{4}-\d{2}-\d{2}$/.test(j.fecha)||j.fecha>today||!Number.isFinite(Number(j.compra))||!Number.isFinite(Number(j.venta))||Number(j.compra)<=0||Number(j.venta)<Number(j.compra))throw Error('invalid-response');
+ return {date:j.fecha,buy:Number(j.compra),sell:Number(j.venta),closeDate:j.fechaCierre||null,source:'SUNAT vía Chequea'};
+}
+function diagnostic(result){if(result.status==='fulfilled')return 'ok';const msg=String(result.reason?.message||'');const code=msg.match(/^(?:http-|SUNAT provider )(\d{3})$/);if(code)return 'HTTP '+code[1];if(/not.configured/i.test(msg))return 'not-configured';if(/invalid|empty/i.test(msg))return 'invalid-or-empty-response';return 'connection-error';}
 module.exports=async function(context,req){try{const today=lima(),current=Number(today.slice(0,4)),year=Number(req.query.year||current);if(!Number.isInteger(year)||year<2020||year>current){context.res={status:400,body:{error:'Año no válido'}};return;}
 const start=plus(today,-15),end=year===current?today:year+'-12-31',first=year+'-01-01';
-const results=await Promise.allSettled([series(start,today),series(first,end),sunatRange(start,today),sunatRange(first,year===current?today:year+'-12-31'),year<current?sunatRange((year+1)+'-01-01',(year+1)+'-01-01'):Promise.resolve([])]);
+const results=await Promise.allSettled([series(start,today),series(first,end),sunatRange(start,today),sunatRange(first,year===current?today:year+'-12-31'),year<current?sunatRange((year+1)+'-01-01',(year+1)+'-01-01'):Promise.resolve([]),sunatDaily(today)]);
 const rows=i=>results[i].status==='fulfilled'?results[i].value:[];
 const official=q=>({...q,source:'SBS vía BCRP'});
 const recent=rows(0).map(official),historical=rows(1).map(official),sunRecent=rows(2),sunHistory=[...rows(3),...rows(4)];
 const sbs=recent.at(-1)||backup.filter(q=>q.date<=today).at(-1)||null;
-const sunat=sunRecent.at(-1)||null;
+const sunat=results[5].status==='fulfilled'?results[5].value:sunRecent.at(-1)||null;
 const closes=Array.from({length:12},(_,i)=>{const month=year+'-'+String(i+1).padStart(2,'0'),cutoff=date(new Date(Date.UTC(year,i+1,0))),sunDate=plus(cutoff,1),pending=cutoff>=today;
 const row=historical.filter(q=>q.date.startsWith(month)).at(-1);
 const valid=row&&Date.parse(cutoff)-Date.parse(row.date)<=7*86400000;
 const q=pending?null:valid?row:backup.filter(q=>q.date.startsWith(month)&&Date.parse(cutoff)-Date.parse(q.date)<=7*86400000).at(-1)||null;
 const s=pending?null:sunHistory.find(q=>q.date===sunDate)||null;
 return {month,cutoff,sunDate,status:pending?'pending':q||s?'available':'unavailable',quote:q,sunatQuote:s,match:s&&s.closeDate? s.closeDate<=cutoff&&s.closeDate.startsWith(month):null};});
-context.res={status:200,headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'},body:{today,year,sbs,sunat,closes,sunatConfigured:!!process.env.EXENTIA_CHEQUEA_API_KEY,partial:results.some(x=>x.status==='rejected'),checkedAt:new Date().toISOString()}};
+context.res={status:200,headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'},body:{today,year,sbs,sunat,closes,sunatConfigured:!!process.env.EXENTIA_CHEQUEA_API_KEY,sunatDiagnostic:{daily:diagnostic(results[5]),recent:diagnostic(results[2]),historical:diagnostic(results[3])},partial:results.some(x=>x.status==='rejected'),checkedAt:new Date().toISOString()}};
 }catch(e){context.res={status:503,headers:{'Cache-Control':'no-store'},body:{error:'Consulta temporalmente no disponible'}};}};
