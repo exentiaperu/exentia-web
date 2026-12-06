@@ -9,6 +9,7 @@ module.exports=async(context,req)=>{try{
  if(!await requireSession(req))return reply(context,403,{ok:false,error:'Sesión EXENTIA requerida'});
  const method=String(req.method||'GET').toUpperCase(),b=req.body||{};
  if(method==='POST'&&(req.headers.origin!=='https://exentia.pe'||!(req.headers['content-type']||'').toLowerCase().startsWith('application/json')))return reply(context,403,{ok:false,error:'Solicitud no autorizada'});
+ if(method==='POST'&&b.action==='taxPdf')return reply(context,200,{ok:true,data:await require('../commercial/tax-pdf').parsePdf(b.pdf,b.document)});
  if(method==='POST'&&b.action==='estimate'&&b.kind!=='group')return reply(context,200,{ok:true,data:individual(b)});
  if(method==='POST'&&b.action==='preview'&&b.kind!=='group'){const q={kind:'individual',data:individual(b),number:null,revision:null,createdAt:new Date().toISOString()};return fileReply(context,await require('../commercial/original-ppt').originalFile(q,b.format==='pptx'?'pptx':'presentation'))}
  if(method==='POST'&&b.action==='contractPreview'&&b.kind!=='group'&&!b.id){const q={kind:'individual',data:individual(b),number:null,revision:null,createdAt:new Date().toISOString()};return fileReply(context,await require('../commercial/documents').contractPreview(q,b))}
