@@ -74,6 +74,13 @@ function store(t,fetcher=fetch){
  async function acceptance(id){const r=await request(path(acceptName(id)));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo consultar aceptación');return r.json()}
  async function accept(q,detail){const existing=await acceptance(q.id);if(existing)return existing;const data={quoteId:q.id,number:q.number,revision:q.revision,acceptedAt:new Date().toISOString(),...detail};if(await createExclusive(acceptName(q.id),{...data,schema:2,id:q.id}))return data;const winner=await acceptance(q.id);if(winner)return winner;throw Error('No se pudo registrar aceptación')}
  async function acceptedIds(){return (await names()).map(n=>n.match(/^V3-ACCEPT-([a-f0-9-]{36})\.json$/)?.[1]).filter(Boolean)}
- return {read,list,write,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds};
+ 
+ function metaName(id){if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V5-LEGAL-'+id+'.json'}
+ async function contractMeta(id){return readName(metaName(id))}
+ async function saveContractMeta(c){if(!await createExclusive(metaName(c.id),{...c,schema:2}))throw Error('Registro contractual ya existe');return c}
+ async function signature(id){const r=await request(path('V5-SIGN-'+id+'.json'));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo consultar firma');return r.json()}
+ async function markSigned(c,signedAt,evidence){const old=await signature(c.id);if(old)return old;const item={id:c.id,schema:2,signedAt,evidence};if(await createExclusive('V5-SIGN-'+c.id+'.json',item))return item;return signature(c.id)}
+ async function contractIndex(){const ns=(await names()).filter(n=>/^V5-LEGAL-[a-f0-9-]{36}\.json$/.test(n)),out=[];for(let i=0;i<ns.length;i+=8){const batch=await Promise.all(ns.slice(i,i+8).map(readName));for(const c of batch.filter(Boolean)){const sig=await signature(c.id);out.push({...c,...(sig?{signedAt:sig.signedAt}:{}),...require('./contract-control').status({...c,signedAt:sig?.signedAt})})}}return out.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
+ return {read,list,write,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds,contractMeta,saveContractMeta,markSigned,contractIndex};
 }
 module.exports={token,store};

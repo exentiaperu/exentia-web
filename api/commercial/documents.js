@@ -116,4 +116,15 @@ function addendum(q,d,b){const p=q.previousTerms;if(!p)throw Object.assign(Error
 async function packageFor(q){if(!q.number)throw Object.assign(Error('Emite la cotización formal primero'),{status:400});const zip=new JSZip(),prefix=safe(q.data.empresa);zip.file(prefix+'-Cotizacion.pdf',await pdfSections(q,quoteSections(q)));zip.file(prefix+'-Propuesta.pptx',await ppt(q));zip.file(prefix+'-Propuesta.pdf',await slidesPdf(q));return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});}
 async function contractPackage(q,b){if(!q.number)throw Object.assign(Error('Emite primero la cotización'),{status:400});const d=validateLegal(q,b),sections=b.document==='addendum'?addendum(q,d,b):clauses(q,d),name=safe(d.empresa)+(b.document==='addendum'?'-Adenda':'-Contrato')+'-'+safe(q.number)+'-R'+String(q.revision).padStart(2,'0');const zip=new JSZip();zip.file(name+'.docx',await word(q,sections));zip.file(name+'.pdf',await pdfSections(q,sections,true));return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});}
 async function proposalFile(q,type){if(type==='pptx')return {bytes:await ppt(q),mime:'application/vnd.openxmlformats-officedocument.presentationml.presentation',filename:safe(q.data.empresa)+'-Propuesta.pptx'};if(type==='presentation')return {bytes:await slidesPdf(q),mime:'application/pdf',filename:safe(q.data.empresa)+'-Propuesta.pdf'};if(type==='quote')return {bytes:await pdfSections(q,quoteSections(q)),mime:'application/pdf',filename:safe(q.data.empresa)+'-Cotizacion.pdf'};throw Object.assign(Error('Formato no disponible'),{status:400})}
-module.exports={packageFor,contractPackage,validateLegal,feeLines,slides,clauses,quoteSections,proposalFile};
+
+async function contractPreview(q,b={}){
+ const all=q.kind==='group'?q.data.members:[q.data],selected=q.kind==='group'?all.find(x=>x.source===b.member)||all[0]:all[0];
+ const f={...selected.formulario},l=b.legal||{},fields=['direccion','representante','dni','representanteExentia','dniExentia','inicio','fin','fechaFirma','lugarFirma','correoCliente','correoExentia','tipoDocCliente','tipoDocExentia'];
+ for(const k of fields)f[k]=String(l[k]||f[k]||'[PENDIENTE DE COMPLETAR]').slice(0,500);
+ if(f.correoCliente.startsWith('[')&&selected.formulario.correo)f.correoCliente=selected.formulario.correo;
+ const {date,endDate}=require('./contract-control');if(date(f.inicio)&&!date(f.fin))f.fin=endDate(f.inicio,selected.duracion||12);
+ const draft={...q,number:q.number||'PRELIMINAR',revision:q.revision??0},data={...selected,ruc:selected.ruc||'[RUC PENDIENTE]',formulario:f};
+ const sections=clauses(draft,data);sections.unshift({title:'VISTA PRELIMINAR — USO INTERNO',body:'No constituye contrato emitido ni documento para firma. Datos de identificación, poderes y condiciones pendientes de verificación. No consume numeración.'});
+ const bytes=await pdfSections(draft,sections,true);return {bytes,mime:'application/pdf',filename:'EXENTIA-Contrato-Preliminar.pdf'};
+}
+module.exports={packageFor,contractPackage,validateLegal,feeLines,slides,clauses,quoteSections,proposalFile,contractPreview};

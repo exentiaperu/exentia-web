@@ -7,6 +7,7 @@ on:
       - desarrollo/flujo-comercial-movil
       - desarrollo/plantilla-original-fx
       - desarrollo/reparacion-ppt
+      - desarrollo/control-contractual
 permissions:
   contents: read
 jobs:
@@ -21,6 +22,7 @@ jobs:
       - run: node api/commercial/pricing.test.js
       - run: node api/commercial/integration.test.js
       - run: node api/commercial/flow.test.js
+      - run: node api/commercial/contract-control.test.js
       - run: node api/commercial/original-ppt.test.js
       - run: node --check recursos/tipo-cambio-dashboard.js
       - run: node --check api/tipo-cambio/index.js
