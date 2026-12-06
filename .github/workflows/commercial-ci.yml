@@ -6,6 +6,7 @@ on:
       - desarrollo/correlativos-contratos
       - desarrollo/flujo-comercial-movil
       - desarrollo/plantilla-original-fx
+      - desarrollo/reparacion-ppt
 permissions:
   contents: read
 jobs:
