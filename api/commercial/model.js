@@ -29,14 +29,15 @@ function individual(body){
  return {empresa:f.empresa,ruc:f.ruc,contacto:f.contacto,formulario:f,pricing:p,tier,currency,fx,acc,payroll,baseLabor:round(p.laborBase[tier]/fx),laborExtra:round(p.extraCharge/fx),unit:round(p.unit/fx),normal,net,pct,promo,promoMonths:promo?months:0,promotional,floor,setup,regularization,warnings,annual:f.servicio==='Planillas y laboral'?0:net,igv:round(net*.18),total:round(net*1.18),vigencia:Math.max(1,Math.floor(nonneg(body.vigencia??15,'vigencia',365))),duracion:Math.max(1,Math.floor(nonneg(body.duracion??12,'duración',60)))};
 }
 function group(body,records){
- const ids=body.members;if(!Array.isArray(ids)||ids.length<2||ids.length>30||new Set(ids.map(x=>x.id)).size!==ids.length)err('Selecciona entre 2 y 30 empresas distintas');
- const members=ids.map(m=>{const q=records.find(x=>x.id===m.id);if(!q||q.kind!=='individual')err('Cotización individual no encontrada');if(q.data.pct||q.data.promo)err('Usa una tarifa ordinaria, sin otros descuentos');const p=nonneg(m.discount,'descuento grupal',10), net=round(q.data.normal*(1-p/100));return {...q.data,source:q.id,groupDiscount:p,net,annual:q.data.annual?net:0,igv:round(net*.18),total:round(net*1.18)}});
+ const ids=body.members, prior=body.parent?records.find(q=>q.id===body.parent&&q.kind==='group'):null;if(!Array.isArray(ids)||ids.length<(prior?1:2)||ids.length>30||new Set(ids.map(x=>x.id)).size!==ids.length)err(prior?'Selecciona al menos una empresa restante':'Selecciona entre 2 y 30 empresas distintas');
+ const requested=ids.map(x=>records.find(q=>q.id===x.id)).filter(Boolean), identity=x=>x.ruc||x.empresa.toLowerCase(), removed=!!prior&&prior.data.members.some(old=>!requested.some(q=>identity(q.data)===identity(old))), withdrawal=removed?prior.data.withdrawal:body.withdrawal==='scale'?'scale':'restore', capFor=n=>n<2?0:n===2?5:n===3?7:n===4?8:10;
+ const members=ids.map(m=>{const q=records.find(x=>x.id===m.id);if(!q||q.kind!=='individual')err('Cotización individual no encontrada');if(q.data.pct||q.data.promo)err('Usa una tarifa ordinaria, sin otros descuentos');const asked=nonneg(m.discount,'descuento grupal',10), previous=prior?.data.members.find(old=>identity(old)===identity(q.data)), p=removed?(withdrawal==='restore'?0:Math.min(asked,previous?.groupDiscount??0,capFor(ids.length))):asked, net=round(q.data.normal*(1-p/100));return {...q.data,source:q.id,groupDiscount:p,net,annual:q.data.annual?net:0,igv:round(net*.18),total:round(net*1.18)}});
  if(new Set(members.map(m=>m.currency)).size!==1)err('Todas las empresas deben usar la misma moneda');
  if(new Set(members.map(m=>m.ruc||m.empresa.toLowerCase())).size!==members.length)err('No dupliques empresas');
- const sum=k=>round(members.reduce((a,b)=>a+b[k],0)),normal=sum('normal'),net=sum('net'), cap=members.length===2?5:members.length===3?7:members.length===4?8:10, effective=normal?round((normal-net)/normal*100):0;
+ const sum=k=>round(members.reduce((a,b)=>a+b[k],0)),normal=sum('normal'),net=sum('net'), cap=capFor(members.length), effective=normal?round((normal-net)/normal*100):0;
  const warnings=members.flatMap(m=>[...m.warnings.map(w=>m.empresa+': '+w),...(m.net<m.floor?[m.empresa+': bajo el piso estimado']:[])]);
  if(effective>cap)warnings.push('Descuento grupal mayor al orientativo de '+cap+'%; requiere revisión');
- return {empresa:string(body.empresa)||'Grupo empresarial',members,currency:members[0].currency,normal,net,annual:sum('annual'),igv:sum('igv'),total:sum('total'),effective,cap,withdrawal:body.withdrawal==='scale'?'scale':'restore',warnings,setup:sum('setup'),regularization:sum('regularization'),vigencia:15,duracion:12};
+ return {empresa:string(body.empresa)||'Grupo empresarial',members,currency:members[0].currency,normal,net,annual:sum('annual'),igv:sum('igv'),total:sum('total'),effective,cap,withdrawal,withdrawalApplied:removed,warnings,setup:sum('setup'),regularization:sum('regularization'),vigencia:15,duracion:12};
 }
 function create(body,records){
  const kind=body.kind==='group'?'group':'individual', data=kind==='group'?group(body,records):individual(body), issue=body.action==='issue';
@@ -47,6 +48,7 @@ function create(body,records){
  // Unique formal reference without a shared counter, no number assigned to drafts.
  const lineageNumber=prior?.number||prior?.lineageNumber||null, lineageRevision=prior?.number?prior.revision:prior?.lineageRevision??null;
  const number=issue?(lineageNumber||'COT-'+year+'-'+id.replace(/-/g,'').slice(0,16).toUpperCase()):null;
- return {schema:2,id,kind,parent:prior?.id||null,version:prior?prior.version+1:1,number,lineageNumber:issue?number:lineageNumber,lineageRevision:issue?(lineageRevision===null?0:lineageRevision+1):lineageRevision,revision:issue?(lineageRevision===null?0:lineageRevision+1):null,estado:issue?'Emitida':'Borrador',createdAt,data};
+ const previousTerms=prior?.number?{reference:prior.number,revision:prior.revision,net:prior.data.net,currency:prior.data.currency,empresa:prior.data.empresa,members:prior.data.members?.map(x=>({empresa:x.empresa,ruc:x.ruc,net:x.net,currency:x.currency}))||null}:prior?.previousTerms||null;
+ return {schema:2,id,kind,parent:prior?.id||null,version:prior?prior.version+1:1,number,previousTerms,lineageNumber:issue?number:lineageNumber,lineageRevision:issue?(lineageRevision===null?0:lineageRevision+1):lineageRevision,revision:issue?(lineageRevision===null?0:lineageRevision+1):null,estado:issue?'Emitida':'Borrador',createdAt,data};
 }
 module.exports={engine,individual,group,create,round,key};

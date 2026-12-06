@@ -14,4 +14,4 @@ assert.throws(()=>individual({...body,discount:10}),/Descuento/);
 assert.throws(()=>individual({...body,currency:'USD'}),/cambio/);
 const second=create({...body,formulario:{...body.formulario,empresa:'DEMO B'},action:'save'},[]);
 const g=group({members:[{id:q.id,discount:5},{id:second.id,discount:5}]},[q,second]);assert.equal(g.effective,5);
-console.log('Motor, borradores, emisión, revisiones y grupo: OK');
+const savedGroup=create({kind:'group',action:'issue',reviewed:true,members:[{id:q.id,discount:5},{id:second.id,discount:5}]},[q,second]);const dropped=group({parent:savedGroup.id,members:[{id:q.id,discount:10}]},[savedGroup,q]);assert.equal(dropped.net,q.data.normal);assert.equal(dropped.withdrawalApplied,true);assert.equal(dropped.members[0].groupDiscount,0);console.log('Motor, borradores, emisión, revisiones y grupo: OK');
