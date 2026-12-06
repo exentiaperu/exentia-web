@@ -13,16 +13,62 @@ function store(t,fetcher=fetch){
  const request=(url,options={})=>fetcher(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(15000)});
  const path=name=>base+'/'+encodeURIComponent(name)+':/content';
  const recordName=id=>{if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V2-REG-'+id+'.json'};
- async function read(id){const r=await request(path(recordName(id)));if(r.status===404)throw Object.assign(Error('Registro no encontrado'),{status:404});if(!r.ok)throw Error('No se pudo leer registro');const q=await r.json();if(q.schema!==2||q.id!==id)throw Error('Registro inválido');return q}
+ async function names(){
+ let url=base+':/children?$select=name,id&$top=200',out=[];
+ while(url){if(new URL(url).origin!=='https://graph.microsoft.com')throw Error('Paginación inválida');const r=await request(url);if(!r.ok)throw Error('No se pudo consultar historial');const j=await r.json();out.push(...(j.value||[]).map(x=>String(x.name)));url=j['@odata.nextLink']||null;}return out;
+ }
+ const seqName=/^V2-SEQ-(\d{4})-(\d{3,})-R(\d+)\.json$/;
+ const isNumbered=n=>seqName.test(n)||/^V2-OLDREV-[A-Za-z0-9-]+-R\d+\.json$/.test(n);
+ async function readName(name){const r=await request(path(name));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo leer registro');const q=await r.json();if(q.schema!==2||!key(q.id))throw Error('Registro inválido');return q}
+ async function read(id){
+ const direct=await readName(recordName(id));if(direct){if(direct.id!==id)throw Error('Registro inválido');return direct}
+ const ns=(await names()).filter(isNumbered);
+ for(let i=0;i<ns.length;i+=8){const found=(await Promise.all(ns.slice(i,i+8).map(readName))).find(q=>q?.id===id);if(found)return found;}
+ throw Object.assign(Error('Registro no encontrado'),{status:404});
+ }
  async function list(){
-   let url=base+':/children?$select=name,id&$top=200',ids=[];
-   while(url){const u=new URL(url);if(u.origin!=='https://graph.microsoft.com')throw Error('Paginación inválida');const r=await request(url);if(!r.ok)throw Error('No se pudo consultar historial');const j=await r.json();for(const f of j.value||[]){const m=String(f.name).match(/^V2-REG-([a-f0-9-]{36})\.json$/);if(m)ids.push(m[1]);}url=j['@odata.nextLink']||null;}
-   const all=[];for(let i=0;i<ids.length;i+=8)all.push(...await Promise.all(ids.slice(i,i+8).map(read)));return all.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ const ns=(await names()).filter(n=>/^V2-REG-[a-f0-9-]{36}\.json$/.test(n)||isNumbered(n));
+ const all=[];for(let i=0;i<ns.length;i+=8)all.push(...(await Promise.all(ns.slice(i,i+8).map(readName))).filter(Boolean));return [...new Map(all.map(q=>[q.id,q])).values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  }
  async function write(q){const r=await request(path(recordName(q.id)),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)});if(!r.ok)throw Error('No se pudo guardar la nueva versión');return q}
+ async function createExclusive(name,q){
+ const bytes=Buffer.from(JSON.stringify(q));const session=await request(base+'/'+encodeURIComponent(name)+':/createUploadSession',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'fail',name}})});
+ if([409,412].includes(session.status))return false;
+ if(!session.ok)throw Error('No se pudo reservar correlativo');
+ const {uploadUrl}=await session.json();if(!uploadUrl||new URL(uploadUrl).protocol!=='https:')throw Error('Sesión de carga inválida');
+ // Upload URL is preauthenticated: do not forward the Graph bearer token.
+ const put=await fetcher(uploadUrl,{method:'PUT',headers:{'Content-Length':String(bytes.length),'Content-Range':'bytes 0-'+(bytes.length-1)+'/'+bytes.length},body:bytes,signal:AbortSignal.timeout(15000)});
+ if([409,412].includes(put.status))return false;
+ if(![200,201].includes(put.status))throw Error('Emisión no confirmada; reintenta la misma solicitud');
+ return true;
+ }
+ async function issue(q){
+ if(q.estado!=='Emitida')throw Error('Registro no emitible');
+ for(let attempt=0;attempt<8;attempt++){
+ const all=await list(),existing=all.find(x=>x.id===q.id);if(existing)return existing;
+ let number=q.number, revision=q.revision;
+ const year=q.issueYear;
+ if(!number){
+ const used=all.filter(x=>x.number).map(x=>String(x.number).match(/^(?:COT-)?(\d{4})-(\d+)$/)).filter(x=>x&&x[1]===year&&Number.isSafeInteger(Number(x[2])));
+ const next=1+Math.max(0,...used.map(x=>Number(x[2])));number=year+'-'+String(next).padStart(3,'0');revision=0;
+ }
+ const parsed=String(number).match(/^(?:COT-)?(\d{4})-(\d+)$/);
+ // Preserve references issued before the change; new revisions of UUID-era numbers remain on that lineage.
+ const latest=all.filter(x=>x.number===number).reduce((v,x)=>Math.max(v,x.revision??0),-1);
+ if(latest>=revision){if(q.number)throw Object.assign(Error('Ya existe una revisión posterior. Abre la última versión.'),{status:409});continue;}
+ const item={...q,number,revision,lineageNumber:number,lineageRevision:revision};
+ const name=parsed?'V2-SEQ-'+parsed[1]+'-'+parsed[2].padStart(3,'0')+'-R'+String(revision).padStart(3,'0')+'.json':'V2-OLDREV-'+String(number).replace(/[^A-Za-z0-9-]/g,'')+'-R'+String(revision).padStart(3,'0')+'.json';
+ if(await createExclusive(name,item))return item;
+ if(q.number)throw Object.assign(Error('La revisión ya fue emitida. Consulta el historial.'),{status:409});
+ }
+ throw Object.assign(Error('No se pudo asignar correlativo por concurrencia. Reintenta.'),{status:409});
+ }
  function packName(id){if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V2-PACK-'+id+'.zip'}
  async function getPack(id){const r=await request(path(packName(id)));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo leer paquete');return Buffer.from(await r.arrayBuffer())}
  async function putPack(id,bytes){const r=await request(path(packName(id)),{method:'PUT',headers:{'Content-Type':'application/zip'},body:bytes});if(!r.ok)throw Error('No se pudo guardar el paquete');return bytes}
- return {read,list,write,getPack,putPack};
+ function legalName(id,contractId){if(!key(id)||!key(contractId))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V2-CONTRACT-'+id+'-'+contractId+'.zip'}
+ async function getContract(id,cid){const r=await request(path(legalName(id,cid)));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo leer contrato');return Buffer.from(await r.arrayBuffer())}
+ async function putContract(id,cid,bytes){const r=await request(path(legalName(id,cid)),{method:'PUT',headers:{'Content-Type':'application/zip'},body:bytes});if(!r.ok)throw Error('No se pudo guardar contrato');return bytes}
+ return {read,list,write,issue,getPack,putPack,getContract,putContract};
 }
 module.exports={token,store};

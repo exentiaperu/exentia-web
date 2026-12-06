@@ -39,16 +39,16 @@ function group(body,records){
  if(effective>cap)warnings.push('Descuento grupal mayor al orientativo de '+cap+'%; requiere revisión');
  return {empresa:string(body.empresa)||'Grupo empresarial',members,currency:members[0].currency,normal,net,annual:sum('annual'),igv:sum('igv'),total:sum('total'),effective,cap,withdrawal,withdrawalApplied:removed,warnings,setup:sum('setup'),regularization:sum('regularization'),vigencia:15,duracion:12};
 }
-function create(body,records){
+function create(body,records,clock=new Date()) {
  const kind=body.kind==='group'?'group':'individual', data=kind==='group'?group(body,records):individual(body), issue=body.action==='issue';
  const prior=body.parent?records.find(q=>q.id===body.parent):null;
  if(body.parent&&(!prior||prior.kind!==kind))err('No se encontró la versión de origen');
  if(issue){if(kind==='individual'&&data.formulario.inicio&&data.formulario.fin&&data.formulario.fin<data.formulario.inicio)err('La fecha de término no puede ser anterior al inicio');if(data.warnings.some(w=>w.includes('piso estimado')||w.includes('fuera del límite')||w.includes('Falta cantidad')))err('Completa el diagnóstico o ajusta el precio antes de emitir.');if(!body.reviewed)err('Confirma que revisaste los supuestos y el alcance.');}
- const id=randomUUID(),createdAt=new Date().toISOString(),year=new Intl.DateTimeFormat('es-PE',{year:'numeric',timeZone:'America/Lima'}).format(new Date());
- // Unique formal reference without a shared counter, no number assigned to drafts.
+ const id=body.requestId&&key(body.requestId)?body.requestId:randomUUID(),createdAt=clock.toISOString(),year=new Intl.DateTimeFormat('es-PE',{year:'numeric',timeZone:'America/Lima'}).format(clock);
+ // The storage layer allocates the final annual number atomically.
  const lineageNumber=prior?.number||prior?.lineageNumber||null, lineageRevision=prior?.number?prior.revision:prior?.lineageRevision??null;
- const number=issue?(lineageNumber||'COT-'+year+'-'+id.replace(/-/g,'').slice(0,16).toUpperCase()):null;
+ const number=issue?lineageNumber:null;
  const previousTerms=prior?.number?{reference:prior.number,revision:prior.revision,net:prior.data.net,currency:prior.data.currency,empresa:prior.data.empresa,members:prior.data.members?.map(x=>({empresa:x.empresa,ruc:x.ruc,net:x.net,currency:x.currency}))||null}:prior?.previousTerms||null;
- return {schema:2,id,kind,parent:prior?.id||null,version:prior?prior.version+1:1,number,previousTerms,lineageNumber:issue?number:lineageNumber,lineageRevision:issue?(lineageRevision===null?0:lineageRevision+1):lineageRevision,revision:issue?(lineageRevision===null?0:lineageRevision+1):null,estado:issue?'Emitida':'Borrador',createdAt,data};
+ return {schema:2,id,kind,issueYear:issue?year:null,parent:prior?.id||null,version:prior?prior.version+1:1,number,previousTerms,lineageNumber:issue?number:lineageNumber,lineageRevision:issue?(lineageRevision===null?0:lineageRevision+1):lineageRevision,revision:issue?(lineageRevision===null?0:lineageRevision+1):null,estado:issue?'Emitida':'Borrador',createdAt,data};
 }
 module.exports={engine,individual,group,create,round,key};
