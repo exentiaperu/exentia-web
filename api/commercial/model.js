@@ -1,0 +1,51 @@
+'use strict';
+const {randomUUID}=require('node:crypto');
+const engine=require('./pricing');
+const round=x=>Math.round(x*100)/100;
+const err=message=>{throw Object.assign(new Error(message),{status:400})};
+const string=(v,len=180)=>String(v??'').trim().slice(0,len);
+const nonneg=(v,name,max=1e9)=>{const n=Number(v??0);if(!Number.isFinite(n)||n<0||n>max)err('Valor inválido: '+name);return n};
+const key=s=>/^[a-f0-9-]{36}$/.test(String(s));
+const numeric=['ventas','compras','ventasMonto','movbanco','bancos','trabajadores','sedes','cierre','reuniones','importaciones','importMonto','exportaciones','exportMonto','noDomic','detPagar','detCobrar','retenciones','percepciones','monedaOps','vinculadas','otrosReg','sku','movInventario','activos','altasActivos','centros','comisiones','horasExtra','variables','nocturnos','altas','bajas','subsidios','reportes','atrasados','fiscalizaciones','entregables','partes','periodos','honorarioAbogada'];
+const textual=['empresa','ruc','contacto','correo','tipo','servicio','software','docs','payMode','frecuencia','asistencia','regLaboral','eeff','automatizacion','responsable','obs','urgencia','alcance','gestionLegal','regimen','direccion','representante','dni','inicio','fin','condPago','representanteExentia','dniExentia'];
+function cleanForm(d){if(!d||typeof d!=='object')err('Falta diagnóstico');const o={};numeric.forEach(k=>o[k]=nonneg(d[k],k,k.endsWith('Monto')||k==='honorarioAbogada'?1e10:1000000));textual.forEach(k=>o[k]=string(d[k],['obs','alcance','condPago','direccion'].includes(k)?1000:180));o.rec=(Array.isArray(d.rec)?d.rec:[]).map(x=>string(x,90)).slice(0,30);o.pun=(Array.isArray(d.pun)?d.pun:[]).map(x=>string(x,90)).slice(0,20);if(!o.empresa)err('Ingresa la empresa');if(o.ruc&&!/^\d{11}$/.test(o.ruc))err('RUC debe contener 11 dígitos');if(['comisiones','horasExtra','variables','nocturnos'].some(k=>o[k]>o.trabajadores))err('Particularidades superan la cantidad de trabajadores');if(!['none','separate','included'].includes(o.payMode))o.payMode='none';return o}
+function individual(body){
+ const f=cleanForm(body.formulario), p=engine(f), tier=Number(body.tier??1);
+ if(![0,1,2].includes(tier))err('Selecciona tarifa válida');
+ if(f.tipo==='puntual')err('Utiliza el diagnóstico de servicios puntuales original; la nueva emisión corresponde a servicios recurrentes.');
+ if(p.mode!=='none'&&!f.trabajadores)err('Indica la cantidad de trabajadores');
+ const pct=nonneg(body.discount,'descuento',10), promo=nonneg(body.promo,'promoción',10), months=nonneg(body.promoMonths,'meses de promoción',12);
+ if(![0,5,10].includes(pct)||pct&&tier!==0||pct&&promo)err('Descuento excepcional solo 5% o 10% sobre mínimo, sin acumular');
+ if(promo&&(!Number.isInteger(months)||months<1||months>6))err('Promoción de 1 a 6 meses');
+ const currency=body.currency==='USD'?'USD':'PEN', fx=currency==='USD'?nonneg(body.fx,'tipo de cambio',20):1;if(currency==='USD'&&fx<.1)err('Tipo de cambio acordado requerido');
+ const acc=round(p.ac[tier]/fx), payroll=round(p.charged[tier]/fx), normal=round(acc+payroll);
+ const net=round(normal*(1-pct/100)), promotional=round(net*(1-promo/100)), floor=round(p.floor/fx);
+ const setup=round(nonneg(body.setup,'implementación')), regularization=round(nonneg(body.regularization,'regularización'));
+ const warnings=[...p.missing.map(x=>'Falta cantidad: '+x)];
+ if(f.atrasados>0&&!regularization)warnings.push('Regularización pendiente de cotizar');
+ if(f.fiscalizaciones>0)warnings.push('Fiscalización vigente: definir alcance extraordinario');
+ if(net<floor||promotional<floor)warnings.push('Honorario por debajo del piso estimado; revisar alcance.');
+ if(pct&&!p.allowed.includes(pct))warnings.push('Descuento excepcional fuera del límite estimado.');
+ return {empresa:f.empresa,ruc:f.ruc,contacto:f.contacto,formulario:f,pricing:p,tier,currency,fx,acc,payroll,baseLabor:round(p.laborBase[tier]/fx),laborExtra:round(p.extraCharge/fx),unit:round(p.unit/fx),normal,net,pct,promo,promoMonths:promo?months:0,promotional,floor,setup,regularization,warnings,annual:net,igv:round(net*.18),total:round(net*1.18),vigencia:Math.max(1,Math.floor(nonneg(body.vigencia??15,'vigencia',365))),duracion:Math.max(1,Math.floor(nonneg(body.duracion??12,'duración',60)))};
+}
+function group(body,records){
+ const ids=body.members;if(!Array.isArray(ids)||ids.length<2||ids.length>30||new Set(ids.map(x=>x.id)).size!==ids.length)err('Selecciona entre 2 y 30 empresas distintas');
+ const members=ids.map(m=>{const q=records.find(x=>x.id===m.id);if(!q||q.kind!=='individual')err('Cotización individual no encontrada');if(q.data.pct||q.data.promo)err('Usa una tarifa ordinaria, sin otros descuentos');const p=nonneg(m.discount,'descuento grupal',10), net=round(q.data.normal*(1-p/100));return {...q.data,source:q.id,groupDiscount:p,net,annual:net,igv:round(net*.18),total:round(net*1.18)}});
+ if(new Set(members.map(m=>m.currency)).size!==1)err('Todas las empresas deben usar la misma moneda');
+ if(new Set(members.map(m=>m.ruc||m.empresa.toLowerCase())).size!==members.length)err('No dupliques empresas');
+ const sum=k=>round(members.reduce((a,b)=>a+b[k],0)),normal=sum('normal'),net=sum('net'), cap=members.length===2?5:members.length===3?7:members.length===4?8:10, effective=normal?round((normal-net)/normal*100):0;
+ const warnings=members.flatMap(m=>[...m.warnings.map(w=>m.empresa+': '+w),...(m.net<m.floor?[m.empresa+': bajo el piso estimado']:[])]);
+ if(effective>cap)warnings.push('Descuento grupal mayor al orientativo de '+cap+'%; requiere revisión');
+ return {empresa:string(body.empresa)||'Grupo empresarial',members,currency:members[0].currency,normal,net,annual:net,igv:sum('igv'),total:sum('total'),effective,cap,withdrawal:body.withdrawal==='scale'?'scale':'restore',warnings,setup:sum('setup'),regularization:sum('regularization'),vigencia:15,duracion:12};
+}
+function create(body,records){
+ const kind=body.kind==='group'?'group':'individual', data=kind==='group'?group(body,records):individual(body), issue=body.action==='issue';
+ const prior=body.parent?records.find(q=>q.id===body.parent):null;
+ if(body.parent&&(!prior||prior.kind!==kind))err('No se encontró la versión de origen');
+ if(issue){if(data.warnings.some(w=>w.includes('piso estimado')||w.includes('fuera del límite')||w.includes('Falta cantidad')))err('Completa el diagnóstico o ajusta el precio antes de emitir.');if(!body.reviewed)err('Confirma que revisaste los supuestos y el alcance.');}
+ const id=randomUUID(),createdAt=new Date().toISOString(),year=new Intl.DateTimeFormat('es-PE',{year:'numeric',timeZone:'America/Lima'}).format(new Date());
+ // Unique formal reference without a shared counter, no number assigned to drafts.
+ const number=issue?(prior?.number||'COT-'+year+'-'+id.replace(/-/g,'').toUpperCase()):null;
+ return {schema:2,id,kind,parent:prior?.id||null,version:prior?prior.version+1:1,number,revision:issue?(prior?.number?prior.revision+1:0):null,estado:issue?'Emitida':'Borrador',createdAt,data};
+}
+module.exports={engine,individual,group,create,round,key};
