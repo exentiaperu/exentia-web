@@ -1,0 +1,3 @@
+# Gestión Comercial 2.0 — desarrollo aislado
+
+Motor de estimación inicial (PEN, honorarios más IGV). Los tiempos, costo/hora y margen de protección son supuestos preliminares, no costos observados. No autorizar descuentos ni emitir documentos definitivos hasta calibrar. Los 3 niveles se conservan como estructura; no recalcular datos históricos. La planilla básica parte de S/200, hasta 5 trabajadores, adicional estándar S/25. Los recargos particulares y sistémicos son independientes. Pendientes: integración UI y servicio, numeración formal con concurrencia, historial inmutable y respaldo verificado, grupos, documentos, pruebas visuales y despliegue. No incluir datos reales de clientes en el repositorio.

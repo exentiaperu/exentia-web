@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict');
+const engine=require('./pricing');
+assert.equal(engine({servicio:'Planillas y laboral',trabajadores:5}).total[0],200);
+assert.equal(engine({servicio:'Planillas y laboral',trabajadores:10}).total[0],325);
+assert.ok(engine({importaciones:50}).hours>engine({importaciones:1}).hours);
+assert.ok(engine({rec:['Importaciones/exportaciones']}).missing.length);
+assert.equal(engine({trabajadores:5,payMode:'included'}).charged[0],0);
+assert.ok(engine({trabajadores:15,payMode:'separate',comisiones:3}).labor[0]>engine({trabajadores:15,payMode:'separate'}).labor[0]);
+console.log('Pruebas del motor comercial correctas');
