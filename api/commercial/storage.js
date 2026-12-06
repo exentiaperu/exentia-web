@@ -70,6 +70,10 @@ function store(t,fetcher=fetch){
  async function getContract(id,cid){const r=await request(path(legalName(id,cid)));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo leer contrato');return Buffer.from(await r.arrayBuffer())}
  async function putContract(id,cid,bytes){const r=await request(path(legalName(id,cid)),{method:'PUT',headers:{'Content-Type':'application/zip'},body:bytes});if(!r.ok)throw Error('No se pudo guardar contrato');return bytes}
  async function contracts(id){if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});const prefix='V2-CONTRACT-'+id+'-';return (await names()).filter(n=>n.startsWith(prefix)&&n.endsWith('.zip')).map(n=>n.slice(prefix.length,-4)).filter(key)}
- return {read,list,write,issue,getPack,putPack,getContract,putContract,contracts};
+ function acceptName(id){if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V3-ACCEPT-'+id+'.json'}
+ async function acceptance(id){const r=await request(path(acceptName(id)));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo consultar aceptación');return r.json()}
+ async function accept(q,detail){const existing=await acceptance(q.id);if(existing)return existing;const data={quoteId:q.id,number:q.number,revision:q.revision,acceptedAt:new Date().toISOString(),...detail};const res=await request(path(acceptName(q.id)),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw Error('No se pudo registrar aceptación');return data}
+ async function acceptedIds(){return (await names()).map(n=>n.match(/^V3-ACCEPT-([a-f0-9-]{36})\.json$/)?.[1]).filter(Boolean)}
+ return {read,list,write,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds};
 }
 module.exports={token,store};

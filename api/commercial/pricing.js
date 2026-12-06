@@ -4,9 +4,9 @@ function engine(d){
  const w=count("trabajadores"), mode=d.servicio==="Planillas y laboral"?"separate":d.payMode||"none", only=d.servicio==="Planillas y laboral";
  const flags=Array.isArray(d.rec)?d.rec:[], missing=[];
  const qty=(key,flag)=>{const q=count(key);if(flags.includes(flag)&&!q)missing.push(key);return q};
- const imports=qty("importaciones","Importaciones/exportaciones"), exports=count("exportaciones"), det=qty("detPagar","Detracciones frecuentes")+count("detCobrar"), fx=qty("monedaOps","Moneda extranjera"), foreign=qty("noDomic","No domiciliados"), centers=qty("centros","Centros de costos"), assets=qty("activos","Activos fijos relevantes"), sku=qty("sku","Inventarios"), related=qty("vinculadas","Matriz extranjera / vinculadas");
+ const imports=qty("importaciones","Importaciones/exportaciones"), exports=count("exportaciones"), detKnown=count("detPagar")+count("detCobrar"), detEstimated=flags.includes("Detracciones frecuentes")&&!detKnown, det=detEstimated?Math.max(1,Math.ceil((count("compras")+count("ventas"))*.1)):detKnown, fx=qty("monedaOps","Moneda extranjera"), foreign=qty("noDomic","No domiciliados"), centers=qty("centros","Centros de costos"), assets=qty("activos","Activos fijos relevantes"), sku=qty("sku","Inventarios"), related=qty("vinculadas","Matriz extranjera / vinculadas");
  if(exports>0){const i=missing.indexOf("importaciones");if(i>=0)missing.splice(i,1)}
- if(count("detCobrar")>0){const i=missing.indexOf("detPagar");if(i>=0)missing.splice(i,1)}
+ // Volumen de detracciones del cliente: estimación opcional.
  const freq={Mensual:1,Trimestral:1/3,Semestral:1/6,Anual:1/12,"No contratado":0}[d.eeff]??1/3;
  const docs=d.docs==="No"?1.25:d.docs==="Parcial"?1.12:1, auto=d.automatizacion==="Manual"?1.2:d.automatizacion==="Alta"?.85:1;
  const movements=count("ventas")+count("compras"), banks=count("bancos");
@@ -39,6 +39,6 @@ function engine(d){
  const total=ac.map((v,i)=>v+charged[i]);
  const cost=acCost+laborCost, floor=Math.ceil(cost/.8*100)/100;
  const allowed=missing.length?[]:[5,10].filter(p=>total[0]*(1-p/100)>=floor);
- return {version:"2.0-estimacion",ac,labor,laborBase,charged,total,extraCharge,extraIncidents,grade:["Básica","Intermedia","Compleja","Alta complejidad"][grade],hours:Math.round((hours+laborHours)*100)/100,cost:Math.round(cost*100)/100,floor,allowed,unit,additional,mode,missing,calibrated:false,complexity:score};
+ return {version:"2.0-estimacion",ac,labor,laborBase,charged,total,extraCharge,extraIncidents,detEstimated,grade:["Básica","Intermedia","Compleja","Alta complejidad"][grade],hours:Math.round((hours+laborHours)*100)/100,cost:Math.round(cost*100)/100,floor,allowed,unit,additional,mode,missing,calibrated:false,complexity:score};
 }
 module.exports=engine;

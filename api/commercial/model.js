@@ -21,7 +21,7 @@ function individual(body){
  const acc=round(p.ac[tier]/fx), payroll=round(p.charged[tier]/fx), normal=round(acc+payroll);
  const net=round(normal*(1-pct/100)), promotional=round(net*(1-promo/100)), floor=round(p.floor/fx);
  const setup=round(nonneg(body.setup,'implementación')), regularization=round(nonneg(body.regularization,'regularización'));
- const warnings=[...p.missing.map(x=>'Falta cantidad: '+x)];
+ const labels={importaciones:'importaciones o exportaciones',monedaOps:'operaciones en moneda extranjera',noDomic:'operaciones con no domiciliados',centros:'centros de costos',activos:'activos fijos',sku:'productos o SKU',vinculadas:'operaciones con vinculadas'};const warnings=[...p.missing.map(x=>'Falta cantidad: '+(labels[x]||x))];if(p.detEstimated)warnings.push('Detracciones del cliente: volumen referencial estimado internamente; no requiere detalle de facturas para cotizar.');
  if(f.atrasados>0&&!regularization)warnings.push('Regularización pendiente de cotizar');
  if(f.fiscalizaciones>0)warnings.push('Fiscalización vigente: definir alcance extraordinario');
  if(net<floor||promotional<floor)warnings.push('Honorario por debajo del piso estimado; revisar alcance.');

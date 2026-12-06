@@ -4,6 +4,7 @@ on:
     branches:
       - desarrollo/gestion-comercial-v2
       - desarrollo/correlativos-contratos
+      - desarrollo/flujo-comercial-movil
 permissions:
   contents: read
 jobs:
@@ -17,3 +18,4 @@ jobs:
       - run: npm install --prefix api --ignore-scripts --no-audit --no-fund
       - run: node api/commercial/pricing.test.js
       - run: node api/commercial/integration.test.js
+      - run: node api/commercial/flow.test.js

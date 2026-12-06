@@ -1,0 +1,4 @@
+'use strict';
+const assert=require('node:assert/strict');const {billing}=require('./billing');const {individual}=require('./model');const {proposalFile}=require('./documents');const {PDFDocument}=require('pdf-lib');
+(async()=>{const b=billing(1000);assert.equal(b.depositPEN,141.6);assert.equal(b.directPEN,1038.4);assert.equal(billing(500).applies,false);assert.equal(billing(1000,{subject:false}).depositPEN,0);
+const data=individual({formulario:{empresa:'DEMO',tipo:'recurrente',servicio:'Contabilidad integral',compras:40,ventas:20,rec:['Detracciones frecuentes']}});assert.ok(data.pricing.detEstimated);assert.ok(!data.pricing.missing.includes('detPagar'));const f=await proposalFile({kind:'individual',data,number:null,createdAt:new Date().toISOString()},'presentation');assert.ok((await PDFDocument.load(f.bytes)).getPageCount()>0);console.log('Detracción, vista previa y emisión: OK');})().catch(e=>{console.error(e);process.exitCode=1});
