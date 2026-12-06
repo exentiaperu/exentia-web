@@ -41,6 +41,8 @@ async function sunatExact(target){
 function diagnostic(result){if(result.status==='fulfilled')return 'ok';const msg=String(result.reason?.message||'');const code=msg.match(/^(?:http-|SUNAT provider )(\d{3})$/);if(code)return 'HTTP '+code[1];if(/not.configured/i.test(msg))return 'not-configured';if(/invalid|empty/i.test(msg))return 'invalid-or-empty-response';return 'connection-error';}
 module.exports=async function(context,req){try{const today=lima(),current=Number(today.slice(0,4)),year=Number(req.query.year||current);if(!Number.isInteger(year)||year<2020||year>current){context.res={status:400,body:{error:'Año no válido'}};return;}
 const start=plus(today,-15),end=year===current?today:year+'-12-31',first=year+'-01-01';
+if(req.query.mode==='daily'){const results=await Promise.allSettled([series(start,today),sunatDaily(today),sunatRange(start,today)]);const a=results[0].status==='fulfilled'?results[0].value.at(-1):null,b=results[1].status==='fulfilled'?results[1].value:results[2].status==='fulfilled'?results[2].value.at(-1):null;context.res={status:200,headers:{'Content-Type':'application/json','Cache-Control':'public,max-age=300'},body:{today,sbs:a?{...a,source:'SBS vía BCRP'}:null,sunat:b||null,checkedAt:new Date().toISOString()}};return;}
+
 const results=await Promise.allSettled([series(start,today),series(first,end),sunatRange(start,today),sunatRange(first,year===current?today:year+'-12-31'),year<current?sunatRange((year+1)+'-01-01',(year+1)+'-01-01'):Promise.resolve([]),sunatDaily(today)]);
 const rows=i=>results[i].status==='fulfilled'?results[i].value:[];
 const official=q=>({...q,source:'SBS vía BCRP'});
