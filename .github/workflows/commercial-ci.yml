@@ -5,6 +5,7 @@ on:
       - desarrollo/gestion-comercial-v2
       - desarrollo/correlativos-contratos
       - desarrollo/flujo-comercial-movil
+      - desarrollo/plantilla-original-fx
 permissions:
   contents: read
 jobs:
@@ -19,3 +20,5 @@ jobs:
       - run: node api/commercial/pricing.test.js
       - run: node api/commercial/integration.test.js
       - run: node api/commercial/flow.test.js
+      - run: node --check recursos/tipo-cambio-dashboard.js
+      - run: node --check api/tipo-cambio/index.js
