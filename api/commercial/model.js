@@ -26,17 +26,17 @@ function individual(body){
  if(f.fiscalizaciones>0)warnings.push('Fiscalización vigente: definir alcance extraordinario');
  if(net<floor||promotional<floor)warnings.push('Honorario por debajo del piso estimado; revisar alcance.');
  if(pct&&!p.allowed.includes(pct))warnings.push('Descuento excepcional fuera del límite estimado.');
- return {empresa:f.empresa,ruc:f.ruc,contacto:f.contacto,formulario:f,pricing:p,tier,currency,fx,acc,payroll,baseLabor:round(p.laborBase[tier]/fx),laborExtra:round(p.extraCharge/fx),unit:round(p.unit/fx),normal,net,pct,promo,promoMonths:promo?months:0,promotional,floor,setup,regularization,warnings,annual:net,igv:round(net*.18),total:round(net*1.18),vigencia:Math.max(1,Math.floor(nonneg(body.vigencia??15,'vigencia',365))),duracion:Math.max(1,Math.floor(nonneg(body.duracion??12,'duración',60)))};
+ return {empresa:f.empresa,ruc:f.ruc,contacto:f.contacto,formulario:f,pricing:p,tier,currency,fx,acc,payroll,baseLabor:round(p.laborBase[tier]/fx),laborExtra:round(p.extraCharge/fx),unit:round(p.unit/fx),normal,net,pct,promo,promoMonths:promo?months:0,promotional,floor,setup,regularization,warnings,annual:f.servicio==='Planillas y laboral'?0:net,igv:round(net*.18),total:round(net*1.18),vigencia:Math.max(1,Math.floor(nonneg(body.vigencia??15,'vigencia',365))),duracion:Math.max(1,Math.floor(nonneg(body.duracion??12,'duración',60)))};
 }
 function group(body,records){
  const ids=body.members;if(!Array.isArray(ids)||ids.length<2||ids.length>30||new Set(ids.map(x=>x.id)).size!==ids.length)err('Selecciona entre 2 y 30 empresas distintas');
- const members=ids.map(m=>{const q=records.find(x=>x.id===m.id);if(!q||q.kind!=='individual')err('Cotización individual no encontrada');if(q.data.pct||q.data.promo)err('Usa una tarifa ordinaria, sin otros descuentos');const p=nonneg(m.discount,'descuento grupal',10), net=round(q.data.normal*(1-p/100));return {...q.data,source:q.id,groupDiscount:p,net,annual:net,igv:round(net*.18),total:round(net*1.18)}});
+ const members=ids.map(m=>{const q=records.find(x=>x.id===m.id);if(!q||q.kind!=='individual')err('Cotización individual no encontrada');if(q.data.pct||q.data.promo)err('Usa una tarifa ordinaria, sin otros descuentos');const p=nonneg(m.discount,'descuento grupal',10), net=round(q.data.normal*(1-p/100));return {...q.data,source:q.id,groupDiscount:p,net,annual:q.data.annual?net:0,igv:round(net*.18),total:round(net*1.18)}});
  if(new Set(members.map(m=>m.currency)).size!==1)err('Todas las empresas deben usar la misma moneda');
  if(new Set(members.map(m=>m.ruc||m.empresa.toLowerCase())).size!==members.length)err('No dupliques empresas');
  const sum=k=>round(members.reduce((a,b)=>a+b[k],0)),normal=sum('normal'),net=sum('net'), cap=members.length===2?5:members.length===3?7:members.length===4?8:10, effective=normal?round((normal-net)/normal*100):0;
  const warnings=members.flatMap(m=>[...m.warnings.map(w=>m.empresa+': '+w),...(m.net<m.floor?[m.empresa+': bajo el piso estimado']:[])]);
  if(effective>cap)warnings.push('Descuento grupal mayor al orientativo de '+cap+'%; requiere revisión');
- return {empresa:string(body.empresa)||'Grupo empresarial',members,currency:members[0].currency,normal,net,annual:net,igv:sum('igv'),total:sum('total'),effective,cap,withdrawal:body.withdrawal==='scale'?'scale':'restore',warnings,setup:sum('setup'),regularization:sum('regularization'),vigencia:15,duracion:12};
+ return {empresa:string(body.empresa)||'Grupo empresarial',members,currency:members[0].currency,normal,net,annual:sum('annual'),igv:sum('igv'),total:sum('total'),effective,cap,withdrawal:body.withdrawal==='scale'?'scale':'restore',warnings,setup:sum('setup'),regularization:sum('regularization'),vigencia:15,duracion:12};
 }
 function create(body,records){
  const kind=body.kind==='group'?'group':'individual', data=kind==='group'?group(body,records):individual(body), issue=body.action==='issue';
