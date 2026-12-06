@@ -8,6 +8,7 @@ assert.equal(engine({trabajadores:5,payMode:'included'}).charged[0],0);
 const body={formulario:{empresa:'DEMO',tipo:'recurrente',servicio:'Contabilidad integral',trabajadores:5,payMode:'separate'},tier:1};
 const q=create({...body,action:'save'},[]);assert.equal(q.number,null);assert.equal(q.data.annual,q.data.net);
 const issued=create({...body,action:'issue',reviewed:true,parent:q.id},[q]);assert.ok(issued.number);assert.equal(issued.revision,0);assert.equal(q.number,null);
+const draftRevision=create({...body,action:'save',parent:issued.id},[issued]);assert.equal(draftRevision.number,null);const issuedAfterDraft=create({...body,action:'issue',reviewed:true,parent:draftRevision.id},[draftRevision]);assert.equal(issuedAfterDraft.number,issued.number);assert.equal(issuedAfterDraft.revision,1);
 const rev=create({...body,action:'issue',reviewed:true,parent:issued.id},[q,issued]);assert.equal(rev.number,issued.number);assert.equal(rev.revision,1);
 assert.throws(()=>individual({...body,discount:10}),/Descuento/);
 assert.throws(()=>individual({...body,currency:'USD'}),/cambio/);

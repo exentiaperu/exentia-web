@@ -15,6 +15,8 @@ function engine(d){
  let score=(movements<=40?4:movements<=100?8:movements<=250?15:24)+Math.min(12,Math.ceil(num("movbanco")/100)*2)+Math.min(8,Math.max(0,banks-2))+Math.min(6,Math.max(0,num("sedes")-1)*2);
  score+=num("ventasMonto")>1000000?7:num("ventasMonto")>200000?4:num("ventasMonto")>50000?2:0;
  score+=Math.min(12,imports*2+exports)+Math.min(8,Math.ceil(det/10))+Math.min(8,foreign*2)+Math.min(6,centers)+Math.min(6,Math.ceil(fx/20))+Math.min(6,Math.ceil(sku/50))+Math.min(4,Math.ceil(assets/20))+Math.min(6,Math.ceil((num("retenciones")+num("percepciones"))/10))+Math.min(8,related)+Math.round(freq*6)+Math.min(6,count("reportes")*2);
+ score+=num("importMonto")+num("exportMonto")>1000000?4:num("importMonto")+num("exportMonto")>250000?2:0;
+ if(num("cierre")>0&&num("cierre")<5)score+=3;
  const baseline=score<=14?300:score<=28?650:score<=44?1200:score<=62?2200:3500;
  const acCost=only?0:hours*35+60;
  const ac=only?[0,0,0]:[round(Math.max(baseline*.95,acCost/.8)),round(Math.max(baseline*1.08,acCost/.7)),round(Math.max(baseline*1.2,acCost/.6))];
