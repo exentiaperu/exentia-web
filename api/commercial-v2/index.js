@@ -22,10 +22,11 @@ module.exports=async(context,req)=>{try{
  if(method!=='POST')return reply(context,405,{ok:false,error:'Método no permitido'});
  if(b.action==='contract'){const q=await s.read(b.id);if(!q.number)return reply(context,400,{ok:false,error:'Emite primero'});if(!await s.acceptance(q.id))return reply(context,400,{ok:false,error:'Registra primero la aceptación del cliente'});const {contractPackage}=require('../commercial/documents');const cid=require('node:crypto').randomUUID();const pack=await contractPackage(q,b);await s.putContract(q.id,cid,pack);return reply(context,200,{ok:true,download:'/api/commercial-v2?id='+q.id+'&contract='+cid});}
  if(b.action==='package'){const q=await s.read(b.id);if(!q.number)return reply(context,400,{ok:false,error:'Emite primero'});if(q.kind==='group'&&q.data.members.length>30)return reply(context,400,{ok:false,error:'Grupo demasiado amplio'});let pack=await s.getPack(q.id);if(!pack){pack=await require('../commercial/documents').packageFor(q);await s.putPack(q.id,pack)}return reply(context,200,{ok:true,id:q.id,download:'/api/commercial-v2?id='+q.id+'&package=1'});}
- if(!['estimate','save','issue'].includes(b.action))return reply(context,400,{ok:false,error:'Acción inválida'});
+ if(!['estimate','preview','save','issue'].includes(b.action))return reply(context,400,{ok:false,error:'Acción inválida'});
  const ids=[...new Set([...(b.parent?[b.parent]:[]),...(b.kind==='group'&&Array.isArray(b.members)?b.members.map(x=>x.id):[])])];
  if(ids.length>31||ids.some(id=>!key(id)))return reply(context,400,{ok:false,error:'Referencias inválidas'});
  const prior=await Promise.all(ids.map(id=>s.read(id)));
  if(b.action==='estimate')return reply(context,200,{ok:true,data:group(b,prior)});
+ if(b.action==='preview')return fileReply(context,await require('../commercial/documents').proposalFile({kind:'group',data:group(b,prior),number:null,revision:null,createdAt:new Date().toISOString()},'presentation'));
  let q=create(b,prior);if(b.action==='issue')q=await s.issue(q);else await s.write(q);return reply(context,201,{ok:true,record:q});
  }catch(e){context.log.error('commercial-v2: '+String(e.message));return reply(context,e.status||500,{ok:false,error:e.status?e.message:'No se pudo completar la operación. Ninguna cotización histórica fue modificada.'})}};
