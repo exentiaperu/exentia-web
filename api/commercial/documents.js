@@ -1,7 +1,7 @@
 'use strict';
 const {PDFDocument,StandardFonts,rgb}=require('pdf-lib');
 const PptxGenJS=require('pptxgenjs');
-const {Document,Paragraph,TextRun,Packer,HeadingLevel,AlignmentType,Footer,PageNumber}=require('docx');
+const {Document,Paragraph,TextRun,Packer,HeadingLevel,AlignmentType,Footer,PageNumber,Table,TableRow,TableCell,WidthType,BorderStyle}=require('docx');
 const JSZip=require('jszip');
 const colors={dark:'211B22',accent:'81364C',muted:'6E626B',paper:'F5F2EF',blue:'397DC7',white:'FFFFFF',line:'D9D2D3'};
 const fmt=(v,c='PEN')=>(c==='USD'?'US$ ':'S/ ')+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -49,8 +49,9 @@ function clauses(q,d){
  ];
  const ordinal=['PRIMERA','SEGUNDA','TERCERA','CUARTA','QUINTA','SEXTA','SÉPTIMA','OCTAVA','NOVENA','DÉCIMA','DÉCIMA PRIMERA','DÉCIMA SEGUNDA','DÉCIMA TERCERA','DÉCIMA CUARTA','DÉCIMA QUINTA','DÉCIMA SEXTA'];
  const out=[{title:'CONTRATO DE PRESTACIÓN DE SERVICIOS '+(only?'LABORALES':'DE OUTSOURCING CONTABLE Y TRIBUTARIO'+(payroll?' Y LABORAL':'')),body:party},...items.map(([title,body],i)=>({title:ordinal[i]+'. '+title,body})),{title:'ANEXO 1. ALCANCE OPERATIVO',body:'Volúmenes mensuales de referencia salvo indicación distinta.\n'+scope(d).join('\n')}];
- if(group)out.push({title:'ANEXO 2. CONTRATACIÓN CONJUNTA',body:q.data.members.map(m=>m.empresa+' | RUC '+(m.source===d.source?d.ruc:m.ruc)).join('\n')+'\nTarifa ordinaria de EL CLIENTE: '+fee(d.normal,d.currency)+' | Tarifa preferencial: '+fee(d.net,d.currency)+'.\n'+groupTerms(q.data)});
- out.push({title:'FIRMAS',body:'En señal de conformidad, las partes suscriben en '+f.lugarFirma+', el '+f.fechaFirma+'.\n\n______________________________\n'+d.empresa+' | EL CLIENTE\n'+f.representante+' | '+f.tipoDocCliente+' '+f.dni+'\n\n______________________________\nEXENTIA S.A.C. | EL CONSULTOR\n'+f.representanteExentia+' | '+f.tipoDocExentia+' '+f.dniExentia});
+ if(group)out.push({title:'ANEXO 2. CONTRATACIÓN CONJUNTA',body:q.data.members.map(m=>m.empresa+' | RUC '+(m.source===d.source?d.ruc:(m.ruc||'(Número de RUC de la empresa)'))).join('\n')+'\nTarifa ordinaria de EL CLIENTE: '+fee(d.normal,d.currency)+' | Tarifa preferencial: '+fee(d.net,d.currency)+'.\n'+groupTerms(q.data)});
+ const signers=[{company:'EXENTIA S.A.C.',name:f.representanteExentia,document:f.tipoDocExentia+' '+f.dniExentia,role:'EL CONSULTOR'},{company:d.empresa,name:f.representante,document:f.tipoDocCliente+' '+f.dni,role:'EL CLIENTE'}];
+ out.push({title:'FIRMAS',body:'En señal de conformidad, las partes suscriben en '+f.lugarFirma+', el '+f.fechaFirma+'.',signers});
  return out;
 }
 function quoteSections(q){const d=q.data;let body=q.kind==='group'?d.members.map(m=>m.empresa+' | ordinario '+fee(m.normal,m.currency)+' | descuento '+m.groupDiscount+'% | preferencial '+fee(m.net,m.currency)).concat(taxRows(d).map(x=>x.join(': ')),['Beneficio efectivo: '+d.effective+'%.',groupTerms(d)]):feeLines(d);
@@ -74,7 +75,12 @@ async function pdfSections(q,sections,isContract=false){
  let page,y,n=0;
  function next(){page=pdf.addPage([595.28,841.89]);n++;page.drawRectangle({x:0,y:754,width:595.28,height:88,color:ink(colors.dark)});page.drawText('EXENTIA', {x:44,y:797,size:24,font:bold,color:ink(colors.white)});page.drawText('CONSULTING GROUP',{x:45,y:780,size:9,font:normal,color:ink('AFCBE8')});page.drawText(q.preliminary?'PRELIMINAR - NO APTO PARA FIRMA':isContract?'DOCUMENTO CONTRACTUAL':'PROPUESTA COMERCIAL',{x:45,y:765,size:8,font:normal,color:ink(colors.white)});page.drawText('EXENTIA S.A.C.  |  RUC 20614920697  |  '+n,{x:44,y:29,size:8,font:normal,color:ink(colors.muted)});y=724;}
  next();
- for(const sec of sections){const title=wrap(sec.title,bold,12,505),lines=wrap(sec.body,normal,10.5,505);if(y<100+title.length*15)next();for(const l of title){page.drawText(l,{x:44,y,size:12,font:bold,color:ink(colors.accent)});y-=16;}y-=3;for(const l of lines){if(y<55)next();page.drawText(l,{x:44,y,size:10.5,font:normal,color:ink(colors.dark)});y-=14.5;}y-=15;}
+ function signatureHeight(sec){return 16*wrap(sec.title,bold,12,505).length+14.5*wrap(sec.body,normal,10.5,505).length+130+Math.max(...sec.signers.map(a=>[a.company,a.name,a.document,'Representante legal',a.role].reduce((n,t)=>n+wrap(t,normal,10,230).length,0)))*13+12;}
+ for(let i=0;i<sections.length;i++){const sec=sections[i],title=wrap(sec.title,bold,12,505),lines=wrap(sec.body,normal,10.5,505),upcoming=sections[i+1]?.signers?sections[i+1]:null;
+ if(sec.signers){const h=signatureHeight(sec);if(y-h<55)next();for(const l of title){page.drawText(l,{x:44,y,size:12,font:bold,color:ink(colors.accent)});y-=16;}y-=3;for(const l of lines){page.drawText(l,{x:44,y,size:10.5,font:normal,color:ink(colors.dark)});y-=14.5;}
+ const lineY=y-118;sec.signers.forEach((a,j)=>{const left=44+j*263,center=left+121;page.drawLine({start:{x:left+12,y:lineY},end:{x:left+230,y:lineY},thickness:0.7,color:ink(colors.muted)});let sy=lineY-16;for(const [t,strong] of [[a.company,true],[a.name,false],[a.document,false],['Representante legal',false],[a.role,true]]){const font=strong?bold:normal;for(const l of wrap(t,font,10,230)){page.drawText(l,{x:center-font.widthOfTextAtSize(l,10)/2,y:sy,size:10,font,color:ink(colors.dark)});sy-=13;}}});continue;}
+ if(y<100+title.length*15)next();if(upcoming&&y-55<title.length*16+3+lines.length*14.5+15+signatureHeight(upcoming)&&title.length*16+3+lines.length*14.5+15+signatureHeight(upcoming)<=724-55)next();
+ for(const l of title){page.drawText(l,{x:44,y,size:12,font:bold,color:ink(colors.accent)});y-=16;}y-=3;for(let j=0;j<lines.length;j++){if(y<55||(upcoming&&j===Math.max(0,lines.length-2)&&y-55<(lines.length-j)*14.5+15+signatureHeight(upcoming)))next();page.drawText(lines[j],{x:44,y,size:10.5,font:normal,color:ink(colors.dark)});y-=14.5;}y-=15;}
  return Buffer.from(await pdf.save());
 }
 async function ppt(q){
@@ -91,7 +97,9 @@ async function ppt(q){
 }
 async function slidesPdf(q){const pdf=await PDFDocument.create(),normal=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);const data=slides(q);for(let i=0;i<data.length;i++){const [label,title,body]=data[i],page=pdf.addPage([960,540]),dark=i===0||i===data.length-1||i%3===0||label.includes('INVERSIÓN'),fg=dark?colors.white:colors.dark,muted=dark?'D7CAD0':colors.muted;page.drawRectangle({x:0,y:0,width:960,height:540,color:ink(dark?colors.dark:colors.paper)});page.drawRectangle({x:45,y:468,width:7,height:40,color:ink(colors.blue)});page.drawText('EXENTIA / CONSULTING GROUP',{x:62,y:490,size:13,font:bold,color:ink(dark?'AFCBE8':colors.blue)});page.drawText(ascii(label),{x:62,y:448,size:12,font:bold,color:ink(dark?'CC9AA9':colors.accent)});let y=410;for(const l of wrap(title,bold,30,830)){page.drawText(l,{x:62,y,size:30,font:bold,color:ink(fg)});y-=34;}y=Math.min(y-20,304);let size=body.length>430?13:body.length>220?16:19;let lines=wrap(body,normal,size,830);while(lines.length*(size+5)>y-48&&size>8){size--;lines=wrap(body,normal,size,830)}for(const l of lines){page.drawText(l,{x:62,y,size,font:normal,color:ink(muted)});y-=size+5;}page.drawText(ascii(reference(q)),{x:62,y:25,size:9,font:normal,color:ink(muted)});page.drawText(String(i+1),{x:890,y:25,size:9,font:normal,color:ink(muted)});}return Buffer.from(await pdf.save())}
 async function word(q,sections){const children=[new Paragraph({children:[new TextRun({text:'EXENTIA  /  CONSULTING GROUP',bold:true,color:colors.blue,size:26})]}),new Paragraph({children:[new TextRun({text:'DOCUMENTO CONTRACTUAL  |  '+reference(q),color:colors.muted,size:18})],spacing:{after:220}})];
- for(const s of sections){children.push(new Paragraph({heading:HeadingLevel.HEADING_2,keepNext:true,children:[new TextRun({text:s.title,bold:true,color:colors.accent,size:24})]}));for(const line of s.body.split('\n'))children.push(new Paragraph({spacing:{after:100,line:276},children:[new TextRun({text:line,size:22,font:'Aptos'})]}))}
+ for(let i=0;i<sections.length;i++){const s=sections[i];children.push(new Paragraph({heading:HeadingLevel.HEADING_2,keepNext:true,children:[new TextRun({text:s.title,bold:true,color:colors.accent,size:24})]}));
+ const lines=s.body.split('\n');for(let j=0;j<lines.length;j++)children.push(new Paragraph({keepNext:!!s.signers||!!sections[i+1]?.signers&&j===lines.length-1,spacing:{after:100,line:276},children:[new TextRun({text:lines[j],size:22,font:'Aptos'})]}));
+ if(s.signers){const noBorder={style:BorderStyle.NONE,size:0,color:'FFFFFF'},borders={top:noBorder,bottom:noBorder,left:noBorder,right:noBorder,insideHorizontal:noBorder,insideVertical:noBorder};children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders,rows:[new TableRow({cantSplit:true,children:s.signers.map(a=>new TableCell({width:{size:50,type:WidthType.PERCENTAGE},children:[new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:2400,after:100},children:[new TextRun({text:'____________________________',size:20})]}),...[a.company,a.name,a.document,'Representante legal',a.role].map((t,k)=>new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:70},children:[new TextRun({text:t,size:20,bold:k===0||k===4,font:'Aptos'})]}))]}))})]}));}}
  const doc=new Document({creator:'EXENTIA S.A.C.',title:'Contrato de prestación de servicios',sections:[{properties:{page:{margin:{top:850,bottom:850,left:1080,right:1080}}},children,footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:'EXENTIA S.A.C. | RUC 20614920697 | Página ',size:16,color:colors.muted}),new TextRun({children:[PageNumber.CURRENT],size:16})]})]})}}]});return Packer.toBuffer(doc);}
 function validateLegal(q,b){
  if(!b.confirmed)throw Object.assign(Error('Confirma la aceptación de las condiciones y las facultades de representación.'),{status:400});
@@ -100,7 +108,7 @@ function validateLegal(q,b){
  const l=b.legal||{}, f={...selected.formulario};
  const fail=message=>{throw Object.assign(Error(message),{status:400})};
  const required=['direccion','representante','dni','representanteExentia','dniExentia','inicio','fin','fechaFirma','lugarFirma','correoCliente','correoExentia','tipoDocCliente','tipoDocExentia'];
- for(const k of required){const v=String(l[k]??f[k]??'').trim();if(!v||v.length>500||/\[[^\]]+\]/.test(v))fail('Completa '+k);f[k]=v}
+ for(const k of required){const v=String(l[k]??f[k]??'').trim();if(!v||v.length>500||/\[[^\]]+\]/.test(v)||/^\([^()]+\)$/.test(v))fail('Completa '+k);f[k]=v}
  f.condPago=String(l.condPago??f.condPago??'').trim().slice(0,1000);
  const ruc=String(l.ruc||selected.ruc||'').trim();if(!/^\d{11}$/.test(ruc))fail('RUC de 11 dígitos requerido');if(selected.ruc&&selected.ruc!==ruc)fail('El RUC no coincide con la cotización emitida');
  for(const [t,n] of [[f.tipoDocCliente,f.dni],[f.tipoDocExentia,f.dniExentia]]){if(!['DNI','CE','Pasaporte'].includes(t)||(t==='DNI'?!/^\d{8}$/.test(n):!/^[A-Za-z0-9-]{5,16}$/.test(n)))fail('Documento de representante inválido')}
@@ -133,11 +141,12 @@ async function proposalFile(q,type){if(type==='pptx')return {bytes:await ppt(q),
 
 async function contractPreview(q,b={}){
  const all=q.kind==='group'?q.data.members:[q.data],selected=q.kind==='group'?all.find(x=>x.source===b.member)||all[0]:all[0];
- const f={...selected.formulario},l=b.legal||{},fields=['direccion','representante','dni','representanteExentia','dniExentia','inicio','fin','fechaFirma','lugarFirma','correoCliente','correoExentia','tipoDocCliente','tipoDocExentia'];
- for(const k of fields)f[k]=String(l[k]||f[k]||'[PENDIENTE DE COMPLETAR]').slice(0,500);
- if(f.correoCliente.startsWith('[')&&selected.formulario.correo)f.correoCliente=selected.formulario.correo;
+ const f={...selected.formulario},l=b.legal||{};
+ const labels={direccion:'Domicilio fiscal del cliente',representante:'Nombre completo del representante legal del cliente',dni:'Número de documento del representante del cliente',representanteExentia:'Nombre completo del representante legal de EXENTIA',dniExentia:'Número de documento del representante de EXENTIA',inicio:'Fecha de inicio del contrato',fin:'Fecha de término del contrato',fechaFirma:'Fecha de firma del contrato',lugarFirma:'Ciudad de firma del contrato',correoCliente:'Correo electrónico del cliente',correoExentia:'Correo electrónico de EXENTIA',tipoDocCliente:'Tipo de documento del representante del cliente',tipoDocExentia:'Tipo de documento del representante de EXENTIA'};
+ for(const k of Object.keys(labels)){const v=String(l[k]||f[k]||'').trim();f[k]=(!v||/^\[(?:PENDIENTE|FALTA)/i.test(v)||/^(?:pendiente de completar|falta completar)$/i.test(v))?'('+labels[k]+')':v.slice(0,500);}
+ if(f.correoCliente==='('+labels.correoCliente+')'&&selected.formulario.correo)f.correoCliente=selected.formulario.correo;
  const {date,endDate}=require('./contract-control');if(date(f.inicio)&&!date(f.fin))f.fin=endDate(f.inicio,selected.duracion||12);
- const draft={...q,preliminary:true,number:q.number||'PRELIMINAR',revision:q.revision??0},data={...selected,ruc:selected.ruc||'[RUC PENDIENTE]',formulario:f};
+ const draft={...q,preliminary:true,number:q.number||'PRELIMINAR',revision:q.revision??0},data={...selected,ruc:l.ruc||selected.ruc||'(Número de RUC del cliente)',formulario:f};
  const sections=clauses(draft,data);sections.unshift({title:'VISTA PRELIMINAR — USO INTERNO',body:'No constituye contrato emitido ni documento para firma. Datos de identificación, poderes y condiciones pendientes de verificación. No consume numeración.'});
  const bytes=await pdfSections(draft,sections,true);return {bytes,mime:'application/pdf',filename:'EXENTIA-Contrato-Preliminar.pdf'};
 }
