@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - desarrollo/gestion-comercial-v2
+      - desarrollo/correlativos-contratos
 permissions:
   contents: read
 jobs:
