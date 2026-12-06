@@ -63,12 +63,13 @@ function store(t,fetcher=fetch){
  }
  throw Object.assign(Error('No se pudo asignar correlativo por concurrencia. Reintenta.'),{status:409});
  }
- function packName(id){if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V2-PACK-'+id+'.zip'}
+ function packName(id){if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V3-PROP-'+id+'.zip'}
  async function getPack(id){const r=await request(path(packName(id)));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo leer paquete');return Buffer.from(await r.arrayBuffer())}
  async function putPack(id,bytes){const r=await request(path(packName(id)),{method:'PUT',headers:{'Content-Type':'application/zip'},body:bytes});if(!r.ok)throw Error('No se pudo guardar el paquete');return bytes}
  function legalName(id,contractId){if(!key(id)||!key(contractId))throw Object.assign(Error('Identificador inválido'),{status:400});return 'V2-CONTRACT-'+id+'-'+contractId+'.zip'}
  async function getContract(id,cid){const r=await request(path(legalName(id,cid)));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo leer contrato');return Buffer.from(await r.arrayBuffer())}
  async function putContract(id,cid,bytes){const r=await request(path(legalName(id,cid)),{method:'PUT',headers:{'Content-Type':'application/zip'},body:bytes});if(!r.ok)throw Error('No se pudo guardar contrato');return bytes}
- return {read,list,write,issue,getPack,putPack,getContract,putContract};
+ async function contracts(id){if(!key(id))throw Object.assign(Error('Identificador inválido'),{status:400});const prefix='V2-CONTRACT-'+id+'-';return (await names()).filter(n=>n.startsWith(prefix)&&n.endsWith('.zip')).map(n=>n.slice(prefix.length,-4)).filter(key)}
+ return {read,list,write,issue,getPack,putPack,getContract,putContract,contracts};
 }
 module.exports={token,store};

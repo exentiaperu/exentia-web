@@ -10,6 +10,7 @@ module.exports=async(context,req)=>{try{
  if(method==='POST'&&(req.headers.origin!=='https://exentia.pe'||!(req.headers['content-type']||'').toLowerCase().startsWith('application/json')))return reply(context,403,{ok:false,error:'Solicitud no autorizada'});
  if(method==='POST'&&b.action==='estimate'&&b.kind!=='group')return reply(context,200,{ok:true,data:individual(b)});
  const s=store(await token());
+ if(method==='GET'&&req.query?.id&&req.query?.contracts==='1'){const q=await s.read(req.query.id);return reply(context,200,{ok:true,contracts:await s.contracts(q.id)});}
  if(method==='GET'&&req.query?.id&&req.query?.contract){const q=await s.read(req.query.id),data=await s.getContract(q.id,req.query.contract);if(!data)return reply(context,404,{ok:false,error:'Contrato no encontrado'});context.res={status:200,headers:{...headers,'Content-Type':'application/zip','Content-Disposition':'attachment; filename="EXENTIA-Contratos-'+q.id+'.zip"'},body:data,isRaw:true};return;}
  if(method==='GET'&&req.query?.id&&req.query?.package==='1'){const q=await s.read(req.query.id);if(!q.number)return reply(context,400,{ok:false,error:'No emitida'});const data=await s.getPack(q.id);if(!data)return reply(context,404,{ok:false,error:'Genera el paquete primero'});context.res={status:200,headers:{...headers,'Content-Type':'application/zip','Content-Disposition':'attachment; filename="EXENTIA-'+q.id+'.zip"'},body:data,isRaw:true};return;}
  if(method==='GET'&&req.query?.id)return reply(context,200,{ok:true,record:await s.read(req.query.id)});
