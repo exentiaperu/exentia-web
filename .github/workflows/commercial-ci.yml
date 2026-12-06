@@ -20,5 +20,6 @@ jobs:
       - run: node api/commercial/pricing.test.js
       - run: node api/commercial/integration.test.js
       - run: node api/commercial/flow.test.js
+      - run: node api/commercial/original-ppt.test.js
       - run: node --check recursos/tipo-cambio-dashboard.js
       - run: node --check api/tipo-cambio/index.js
