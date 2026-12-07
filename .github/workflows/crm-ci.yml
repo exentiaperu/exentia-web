@@ -22,7 +22,7 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund
           npm explain image-size
           npm view image-size version
-          npm audit fix --ignore-scripts --no-fund
+          npm audit --omit=dev
           npm audit --omit=dev
           npm ls image-size
           node --test crm/*.test.js
@@ -37,7 +37,7 @@ jobs:
           (async()=>{
             const doc=new Document({sections:[{children:[new Paragraph('EXENTIA validation')]}]});
             const d=await Packer.toBuffer(doc);assert.equal(d.subarray(0,2).toString(),'PK');
-            const ppt=new PptxGenJS();ppt.addSlide().addText('EXENTIA validation',{x:1,y:1,w:5,h:1});const p=await ppt.write({outputType:'nodebuffer'});assert.equal(p.subarray(0,2).toString(),'PK');
+            const ppt=new PptxGenJS();const slide=ppt.addSlide();slide.addText('EXENTIA validation',{x:1,y:1,w:5,h:1});const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';slide.addImage({data:png,x:1,y:2,w:1,h:1});const p=await ppt.write({outputType:'nodebuffer'});assert.equal(p.subarray(0,2).toString(),'PK');
             const pdf=await PDFDocument.create();pdf.addPage();const b=await pdf.save();assert.equal(Buffer.from(b).subarray(0,4).toString(),'%PDF');
             console.log('DOCX, PPTX and PDF smoke tests passed');
           })().catch(e=>{console.error(e);process.exitCode=1});
