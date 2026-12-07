@@ -16,8 +16,10 @@ module.exports=async function(context,req){
  if(method==='GET')return reply(200,{records:await db.list()});
  if(method!=='POST')return reply(405,{error:'Método no permitido'});
  const b=req.body;if(!b||typeof b!=='object'||JSON.stringify(b).length>16000)fail('Solicitud inválida');
+ if(b.action==='delete'&&(!b.id||b.confirm!==true))fail('Confirma la eliminación');
  if(!b.id)return reply(201,{record:await db.create(clean(b))});
  const {q,etag}=await db.read(b.id);if(b.revision!==q.revision)fail('Registro actualizado: recarga',409);
+ if(b.action==='delete'){await db.remove(q.id,etag);return reply(200,{deleted:true});}
  return reply(200,{record:await db.update(clean(b,q),etag)});
  }catch(e){if(e.status&&e.status<500)return reply(e.status,{error:e.message});context.log.error('CRM operation failed');return reply(503,{error:'Servicio no disponible. No se confirma el guardado.'});}
 };
