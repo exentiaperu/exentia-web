@@ -10,6 +10,7 @@ on:
       - desarrollo/control-contractual
       - feature/contract-signature
       - feature/signature-layout
+      - feature/contract-pin
 permissions:
   contents: read
 jobs:
@@ -31,3 +32,4 @@ jobs:
       - run: node --check api/panel/index.js && node --check api/commercial/documents.js
       - run: node --check api/commercial-v2/index.js && node --check api/commercial/storage.js
       - run: node --test api/crm/*.test.js
+      - run: node --check api/auth-local/index.js
