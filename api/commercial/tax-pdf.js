@@ -2,6 +2,27 @@
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u00a0/g,' ');
 const num=s=>Number(String(s).replace(/,/g,''));
 const money='([0-9][0-9,]*(?:\\.[0-9]+)?)';
+
+const CASILLAS_2025={'461':['ventasServicios','ventas netas o ingresos por servicios|ventas netas o ingresos|ventas o ingresos'],'462':['descuentosVentas','descuentos|rebajas|bonificaciones'],'463':['ventasNetasDJ','ventas netas'],'464':['costoVentas','costo de ventas'],'473':['ingresosFinancieros','ingresos financieros gravados'],'475':['otrosIngresosGravados','otros ingresos gravados'],'476':['otrosIngresosNoGravados','otros ingresos no gravados'],'477':['enajenacionActivos','enajenacion de valores|enajenacion de bienes'],'382':['ppeMonto','propiedades,? planta y equipo']};
+function readCasillas(pages,year){
+ const result={},conflicts=new Set();
+ if(year!==2025)return result;
+ for(let i=0;i<pages.length;i++){
+  for(const line of normalize(pages[i]).split('\n')){
+   for(const [code,[key,label]] of Object.entries(CASILLAS_2025)){
+    const amount='(\\(?-?[0-9][0-9,]*(?:\\.[0-9]{1,2})?\\)?)';
+    const match=line.match(new RegExp('(?:'+label+')[^0-9\\n]{0,100}\\b'+code+'\\b\\s*[:|]?\\s*'+amount+'\\s*$','i'))||line.match(new RegExp('^\\s*'+code+'\\s*[:|]?\\s*(?:'+label+')[^0-9\\n]{0,100}'+amount+'\\s*$','i'));
+    if(!match)continue;
+    const raw=match[1],value=Number(raw.replace(/[,()]/g,''))*(raw.startsWith('(')?-1:1);
+    if(!Number.isFinite(value)||!Number.isSafeInteger(Math.round(value*100)))continue;
+    if(result[key]&&result[key].value!==value)conflicts.add(key);else result[key]={value,page:i+1,source:'dj',code};
+   }
+  }
+ }
+ for(const key of conflicts)delete result[key];
+ return result;
+}
+
 function inspect(pages,kind){const fields={},facts={},warnings=[];const add=(key,value,page)=>{if(value!==undefined&&value!==null&&value!=='')fields[key]={value,page,source:kind}};const fact=(key,value,page)=>{if(value!==undefined&&value!==null)facts[key]={value,page,source:kind}};const pick=(text,re)=>text.match(re)?.[1];const page1=normalize(pages[0]);const ruc=pick(page1,/(?:Numero de RUC|RUC)\s*[:\-]?\s*(\d{11})\b/i)||pick(page1,/\b(\d{11})\s*[-–]\s*[A-Z]/);add('ruc',ruc,1);
 if(kind==='ruc'){
 if(!/FICHA\s+RUC|COMPROBANTE DE INFORMACION REGISTRADA|CONSULTA RUC/i.test(page1))throw Error('No se reconoce la ficha RUC');
@@ -14,6 +35,7 @@ for(let i=0;i<pages.length;i++){const t=normalize(pages[i]);const a=pick(t,/Nume
 for(const [key,label] of [['ingresosActualMonto','Ingresos netos acumulados del ejercicio corriente'],['ingresosNetosPrevMonto','Ingresos netos del ejercicio anterior'],['ingresosBrutosPrevMonto','Ingresos brutos del ejercicio anterior']]){const v=pick(t,new RegExp('(?:^|\\n)\\s*'+label+'\\s*:?\\s*'+money+'\\s*(?:\\n|$)','i'));if(v!==undefined)add(key,num(v),i+1);}
 }
 }else{if(!/FORMULARIO\s+710\s+RENTA ANUAL/i.test(page1))throw Error('No se reconoce el Formulario 710');const year=Number(pick(page1,/RENTA ANUAL\s+(20\d{2})/i));fact('ejercicio',year||null,1);for(let i=0;i<pages.length;i++){const t=normalize(pages[i]);for(const [label,code,key] of [['Ventas netas','463','ventasNetasDJ'],['TOTAL ACTIVO NETO','390','activosNetos'],['Mercaderias','368','inventarioMonto'],['Propiedades, planta y equipo','382','ppeMonto'],['TOTAL IMPUESTO A LA RENTA','113','impuesto'],['Renta neta imponible[^\\n]*','110','rentaImponible']]){const v=pick(t,new RegExp(label+'[ \\t]+'+code+'[ \\t]+'+money+'[ \\t]*(?:\\n|$)','i'));if(v!==undefined)fact(key,num(v),i+1);}for(const [key,label] of [['ingresosBrutosPrevMonto','Ingresos brutos del ejercicio'],['ingresosNetosPrevMonto','Ingresos netos del ejercicio']]){const v=pick(t,new RegExp('(?:^|\\n)\\s*'+label+'[ \\t]*:?[ \\t]*'+money+'[ \\t]*(?:\\n|$)','i'));if(v!==undefined)fact(key,num(v),i+1);}const niif=pick(t,/Opcion utilizada para elaborar contabilidad\s+([^\n]+)/i);if(niif&&/^(?:NIIF(?: completas| para (?:las )?PYMES)?|Normas Internacionales de Informacion Financiera(?: para PYMES)?|PCGA)$/i.test(niif.trim()))fact('marcoContable',niif.trim(),i+1);}
+if(year===2025){const cells=readCasillas(pages,year);delete facts.ventasNetasDJ;for(const [key,v] of Object.entries(cells))facts[key]=v;const sales=cells.ventasNetasDJ, gross=cells.ventasServicios, discounts=cells.descuentosVentas;if(sales&&gross&&discounts&&Math.abs(gross.value-Math.abs(discounts.value)-sales.value)>1){delete facts.ventasNetasDJ;warnings.push('Casillas 461, 462 y 463 no concilian; verificar ventas netas.');}}
 const u={2024:5150,2025:5350,2026:5500}[year],base=facts.rentaImponible?.value,ir=facts.impuesto?.value;if(u&&base>0&&ir!==undefined){const rmt=Math.min(base,15*u)*.1+Math.max(0,base-15*u)*.295,rg=base*.295;if(Math.abs(rmt-ir)<=1&&Math.abs(rg-ir)>1){fact('regimenSugerido','RMT',facts.impuesto.page);warnings.push('RMT inferido del impuesto histórico; confirma régimen vigente.')}else if(Math.abs(rg-ir)<=1&&Math.abs(rmt-ir)>1){fact('regimenSugerido','Régimen General',facts.impuesto.page);warnings.push('Régimen General inferido; confirma régimen vigente.')}}}
 if(kind==='dj'){for(const [k,v] of Object.entries(facts)){if(['activosNetos','inventarioMonto','ppeMonto','marcoContable','ejercicio','ventasNetasDJ','ingresosBrutosPrevMonto','ingresosNetosPrevMonto'].includes(k))add(k,v.value,v.page);}}
 if(kind==='reporte'&&facts.activosNetos)fact('activosNetosReporte',facts.activosNetos.value,facts.activosNetos.page);
@@ -27,4 +49,4 @@ for(const d of valid){const id=d.fields.ruc?.value;if(!id){warnings.push('Docume
 for(const [key,vs] of Object.entries(candidates)){const distinct=new Set(vs.map(v=>normalize(v.value).toUpperCase().replace(/\s+/g,' ').trim()));if(distinct.size===1){fields[key]=vs[0];continue;}if(key==='empresa'&&vs.some(v=>v.source==='ruc')){fields[key]=vs.find(v=>v.source==='ruc');continue;}conflicts[key]=vs;}
 return {fields,conflicts,warnings};
 }
-module.exports={inspect,parsePdf,combine};
+module.exports={inspect,parsePdf,combine,readCasillas};
