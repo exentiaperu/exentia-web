@@ -94,14 +94,14 @@ module.exports.contractAuthorization=async function(req,action,pin,password){
  const reserved=await change(h,state=>{if(!active(state)||state.contractPin||state.lockedUntil>Date.now())return {skip:true,denied:true};if(state.lockedUntil){state.lockedUntil=0;state.failedAttempts=0;}state.failedAttempts++;if(state.failedAttempts>=5)state.lockedUntil=Date.now()+900000;return {}});
  if(reserved.denied)fail('Configuración no disponible temporalmente',429);
  const actual=await derive(password,c.salt,600000,32,'sha256');if(!crypto.timingSafeEqual(actual,c.hash))fail('Contraseña incorrecta',401);
- const salt=crypto.randomBytes(32),hash=await derive(pin,salt,600000,32,'sha256');
+ const salt=crypto.randomBytes(32),hash=await derive(digest(pin,c.key),salt,600000,32,'sha256');
  const result=await change(h,state=>{if(!active(state)||state.contractPin)return {skip:true,denied:true};state.contractPin={salt:salt.toString('base64'),hash:hash.toString('base64'),attempts:0,lockedUntil:0};state.failedAttempts=0;state.lockedUntil=0;return {}});
  if(result.denied)fail('El PIN ya está configurado o la sesión expiró',409);return {configured:true};
  }
  if(action!=='verify')fail('Acción inválida');
- const attempt=await change(h,state=>{if(!active(state))return {skip:true,unauthorized:true};const p=state.contractPin;if(!p)return {skip:true,missing:true};if(p.lockedUntil>Date.now())return {skip:true,locked:true};if(p.lockedUntil){p.attempts=0;p.lockedUntil=0;}p.attempts++;if(p.attempts>=5)p.lockedUntil=Date.now()+900000;return {salt:p.salt,hash:p.hash};});
+ const attempt=await change(h,state=>{if(!active(state))return {skip:true,unauthorized:true};const p=state.contractPin;if(!p)return {skip:true,missing:true};if(p.lockedUntil>Date.now())return {skip:true,locked:true};if(p.lockedUntil){p.attempts=0;p.lockedUntil=0;}p.attempts++;if(p.attempts>=3)p.lockedUntil=Date.now()+900000;return {salt:p.salt,hash:p.hash};});
  if(attempt.unauthorized)fail('Sesión requerida',403);if(attempt.missing)fail('Configura primero tu PIN de contratos',409);if(attempt.locked)fail('PIN bloqueado durante 15 minutos',429);
- const actual=await derive(pin,Buffer.from(attempt.salt,'base64'),600000,32,'sha256');if(!crypto.timingSafeEqual(actual,Buffer.from(attempt.hash,'base64')))fail('PIN incorrecto',401);
+ const actual=await derive(digest(pin,c.key),Buffer.from(attempt.salt,'base64'),600000,32,'sha256');if(!crypto.timingSafeEqual(actual,Buffer.from(attempt.hash,'base64')))fail('PIN incorrecto',401);
  const result=await change(h,state=>{if(!active(state)||state.contractPin?.hash!==attempt.hash)return {skip:true,denied:true};state.contractPin.attempts=0;state.contractPin.lockedUntil=0;return {}});
  if(result.denied)fail('Sesión requerida',403);return {authorized:true};
 };
