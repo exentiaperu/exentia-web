@@ -11,7 +11,7 @@ module.exports=async function(context,req){
  if(!await requireSession(req)){if(view==='panel'&&method==='GET'){context.res={status:302,headers:{...headers,Location:'/acceso.html'}};return;}return reply(403,{error:'Sesión requerida'});}
  if(view==='panel'&&method==='GET')return reply(200,page,'text/html; charset=utf-8');
  if(view!=='records')return reply(404,{error:'No encontrado'});
- if(method==='POST'&&(req.headers.origin!=='https://exentia.pe'||!(req.headers['content-type']||'').toLowerCase().startsWith('application/json')))return reply(403,{error:'Solicitud no autorizada'});
+ if(method==='POST'&&(!['https://exentia.pe','https://white-plant-055c05310-26.centralus.1.azurestaticapps.net'].includes(req.headers.origin)||!(req.headers['content-type']||'').toLowerCase().startsWith('application/json')))return reply(403,{error:'Solicitud no autorizada'});
  const db=store(await token());
  if(method==='GET')return reply(200,{records:await db.list()});
  if(method!=='POST')return reply(405,{error:'Método no permitido'});
