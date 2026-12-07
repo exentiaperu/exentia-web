@@ -19,12 +19,42 @@ function replacements(q){
  if(d.regularization)terms.push('Regularización: '+fee(d.regularization,c)+'.');
  return {SERVICE:account.length?'OUTSOURCING CONTABLE':'GESTIÓN DE PLANILLAS',CLIENT:d.empresa,REFERENCE:q.number?q.number+' · Rev. '+String(q.revision).padStart(2,'0'):'VISTA PREVIA · SIN NUMERACIÓN',SOFTWARE:g?'el sistema acordado':f.software||'el sistema acordado',EEFF:g?'Según alcance individual.':f.eeff==='No contratado'?'No incluidos en esta propuesta.':'Periodicidad: '+(f.eeff||'trimestral')+'.',LABOR_TERMS:g?'Hasta 5 trabajadores por empresa; adicionales según tarifa pactada.':labor.length?'Base hasta 5 trabajadores. Desde el sexto: '+fee(d.unit,c)+' por trabajador/mes, según alcance.':'No contratado.',MONTHLY:'Honorario mensual: '+fee(d.net,c),ACCOUNTING:account.length?fee(acc,c):'No contratado',ACCOUNTING_DETAIL:'Honorario recurrente mensual.',COMMERCIAL_TERMS:terms.join(' ')||'Honorarios expresados más IGV.',PAYROLL:labor.length?(pay?fee(pay,c):'Incluido'):'No contratado',PAYROLL_DETAIL:g?'Según alcance por empresa.':labor.length?((d.pricing.mode==='included'?'Base incluida. ':'Hasta 5 trabajadores. ')+(extra?'Adicionales: '+fee(extra,c)+'.':'')):'No incluido en esta propuesta.',ANNUAL:annual?fee(annual,c):'No contratado',ANNUAL_DETAIL:annual?'Una mensualidad adicional. Facturación anual.':'No incluido.',remove:account.length?(labor.length?[]:[8]):[2,3,4,5,6,7]};
 }
+
+const SOCIALS=[
+ ['Facebook','f','https://www.facebook.com/1528270507029002','EXENTIA Consulting Group'],
+ ['Instagram','IG','https://www.instagram.com/exentia.pe/','@exentia.pe'],
+ ['LinkedIn','in','https://www.linkedin.com/company/exentiaperu/','EXENTIA Consulting Group'],
+ ['TikTok','♪','https://www.tiktok.com/@exentiaperu','@exentiaperu']
+];
+async function addSocialSlide(z,size){
+ const pp='ppt/presentation.xml',rp='ppt/_rels/presentation.xml.rels',cp='[Content_Types].xml',sp='ppt/slides/slide12.xml',sr='ppt/slides/_rels/slide12.xml.rels';
+ if(!size||!z.file(rp)||!z.file(cp)||!z.file('ppt/slides/_rels/slide11.xml.rels'))fail('La plantilla no permite añadir la diapositiva de contacto.');
+ let p=await z.file(pp).async('string'),rels=await z.file(rp).async('string'),ct=await z.file(cp).async('string'),last=await z.file('ppt/slides/_rels/slide11.xml.rels').async('string');
+ const layout=[...last.matchAll(/<Relationship\b[^>]*\/>/g)].map(m=>m[0]).find(t=>t.includes('/slideLayout"'));
+ const target=layout&&/\bTarget="([^"]+)"/.exec(layout)?.[1];
+ if(!target||!p.includes('</p:sldIdLst>')||!rels.includes('</Relationships>')||!ct.includes('</Types>')||z.file(sp))fail('No se pudo identificar la estructura de la plantilla de contacto.');
+ const rid='rId'+(Math.max(0,...[...rels.matchAll(/\bId="rId(\d+)"/g)].map(m=>+m[1]))+1);
+ const sid=Math.max(255,...[...p.matchAll(/<p:sldId\b[^>]*\bid="(\d+)"/g)].map(m=>+m[1]))+1;
+ const W=+size[1],H=+size[2],x=v=>Math.round(v*W),y=v=>Math.round(v*H),fs=v=>Math.round(v*H/6858000*100);let id=1;
+ const box=(name,l,t,w,h,fill,lines,link)=>'<p:sp><p:nvSpPr><p:cNvPr id="'+(++id)+'" name="'+esc(name)+'"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="'+x(l)+'" y="'+y(t)+'"/><a:ext cx="'+x(w)+'" cy="'+y(h)+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'+(fill?'<a:solidFill><a:srgbClr val="'+fill+'"/></a:solidFill>':'<a:noFill/>')+'<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" anchor="ctr" lIns="'+x(.012)+'" rIns="'+x(.008)+'" tIns="0" bIns="0"/><a:lstStyle/>'+lines.map(([s,pt,col,b,align])=>'<a:p><a:pPr algn="'+(align||'l')+'"/><a:r><a:rPr lang="es-PE" sz="'+fs(pt)+'" b="'+(b?1:0)+'"><a:solidFill><a:srgbClr val="'+col+'"/></a:solidFill><a:latin typeface="Arial"/>'+(link?'<a:hlinkClick r:id="'+link+'"/>':'')+'</a:rPr><a:t>'+esc(s)+'</a:t></a:r></a:p>').join('')+'</p:txBody></p:sp>';
+ let shapes=box('Marca',.055,.07,.89,.075,null,[['EXENTIA  /  CONSULTING GROUP',17,'AFCBE8',true]])+box('Título',.055,.18,.89,.12,null,[['Conectemos.',40,'FFFFFF',true]])+box('Subtítulo',.055,.30,.89,.07,null,[['Síguenos y conoce nuestras novedades y servicios.',20,'D6E5F5',false]]);
+ SOCIALS.forEach(([name,mark,url,handle],i)=>{const l=.065+(i%2)*.45,t=.42+Math.floor(i/2)*.19,rel='rId'+(i+2);shapes+=box(name+' icono',l,t,.075,.13,'205CA5',[[mark,25,'FFFFFF',true,'ctr']],rel)+box(name,l+.085,t,.35,.13,'173B60',[[name,20,'FFFFFF',true],[handle,13,'D6E5F5',false]],rel)});
+ shapes+=box('Contacto',.055,.86,.89,.08,null,[['exentia.pe   |   contacto@exentia.pe',17,'AFCBE8',true]],'rId6');
+ const ns='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ z.file(sp,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="'+ns+'" showMasterSp="0"><p:cSld name="Redes y contacto"><p:bg><p:bgPr><a:solidFill><a:srgbClr val="0B1F3A"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'+shapes+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>');
+ z.file(sr,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+ns+'/slideLayout" Target="'+esc(target)+'"/>'+[...SOCIALS.map(a=>a[2]),'https://exentia.pe/'].map((url,i)=>'<Relationship Id="rId'+(i+2)+'" Type="'+ns+'/hyperlink" Target="'+esc(url)+'" TargetMode="External"/>').join('')+'</Relationships>');
+ z.file(pp,p.replace('</p:sldIdLst>','<p:sldId id="'+sid+'" r:id="'+rid+'"/></p:sldIdLst>'));
+ z.file(rp,rels.replace('</Relationships>','<Relationship Id="'+rid+'" Type="'+ns+'/slide" Target="slides/slide12.xml"/></Relationships>'));
+ z.file(cp,ct.replace('</Types>','<Override PartName="/ppt/slides/slide12.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>'));
+}
+
 async function fill(bytes,q){
  let z;try{z=await JSZip.loadAsync(bytes)}catch(e){fail('La plantilla recibida no es un PowerPoint válido.')}const v=replacements(q),names=Object.keys(z.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n));
  if(names.length!==11)fail('La plantilla madre no coincide con la versión aprobada.');
  const presentation=await z.file('ppt/presentation.xml').async('string');const size=/<p:sldSz\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(presentation);const seen=new Set();for(const name of names){let xml=await z.file(name).async('string');xml=xml.replace(/\{\{([A-Z_]+)\}\}/g,(_,k)=>{if(!(k in v))fail('Campo de plantilla desconocido: '+k);seen.add(k);return esc(v[k])});if(size&&xml.includes('</p:spTree>')){const w=Number(size[1]),h=Number(size[2]),unit=Math.round(h*.009),x=w-unit*9,y=unit*3;const shape=(id,off,height,color)=>'<p:sp><p:nvSpPr><p:cNvPr id="'+id+'" name="EXENTIA corporate mark '+id+'"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm rot="1200000"><a:off x="'+(x+off*unit)+'" y="'+(y+(5-height)*unit)+'"/><a:ext cx="'+unit+'" cy="'+height*unit+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="'+color+'"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>';const ids=[...xml.matchAll(/<p:cNvPr\b[^>]*\bid="(\d+)"/g)].map(m=>Number(m[1]));const id=Math.max(0,...ids)+1;xml=xml.replace('</p:spTree>',shape(id,0,3,'FFFFFF')+shape(id+1,2,4,'FFFFFF')+shape(id+2,4,5,'FFFFFF')+'</p:spTree>');}z.file(name,xml)}
  for(const k of Object.keys(v).filter(k=>k!=='remove'))if(!seen.has(k))fail('Falta campo en la plantilla madre: '+k);
  if(v.remove.length){const p='ppt/presentation.xml';let xml=await z.file(p).async('string');for(const n of v.remove)xml=xml.replace(new RegExp('<p:sldId\\b[^>]*\\br:id="rId'+(n+1)+'"[^>]*/>','g'),'');z.file(p,xml)}
+ await addSocialSlide(z,size);
  return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
 async function graph(t,url,options={}){try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(25000)})}catch(e){fail('No se pudo conectar con Microsoft 365. Reintenta la descarga; tus datos permanecen guardados.')}}
