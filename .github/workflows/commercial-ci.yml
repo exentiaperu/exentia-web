@@ -15,6 +15,7 @@ on:
       - feature/signature-symmetry
       - feature/social-links
       - feature/social-slide-contrast
+      - feature/facebook-icon-fix
 permissions:
   contents: read
 jobs:
