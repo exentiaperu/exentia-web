@@ -11,3 +11,5 @@ const merged=combine([ficha,dj,reporte]);assert.equal(merged.fields.ingresosActu
 const missing=inspect(['FORMULARIO 710 RENTA ANUAL 2025\nTOTAL ACTIVO NETO 390 385'],'dj');assert.equal(combine([missing]).fields.activosNetos,undefined);
 const conflict=combine([reporte,{fields:{ruc:{value:ruc},trabajadores:{value:9,source:'reporte',page:2}},facts:{},warnings:[]}]);assert.equal(conflict.fields.trabajadores,undefined);assert.equal(conflict.conflicts.trabajadores.length,2);
 console.log('Autocompletado tributario: ficha RUC, períodos separados, ceros y conflictos comprobados');
+
+// Regression fixtures contain synthetic data only.
