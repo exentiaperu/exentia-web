@@ -16,6 +16,7 @@ on:
       - feature/social-links
       - feature/social-slide-contrast
       - feature/facebook-icon-fix
+      - feature/tax-autofill
 permissions:
   contents: read
 jobs:
@@ -27,6 +28,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --prefix api --ignore-scripts --no-audit --no-fund
+      - run: node api/commercial/tax-pdf.test.js
       - run: node api/commercial/pricing.test.js
       - run: node api/commercial/integration.test.js
       - run: node api/commercial/flow.test.js
