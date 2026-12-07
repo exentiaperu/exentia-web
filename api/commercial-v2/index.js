@@ -10,6 +10,7 @@ module.exports=async(context,req)=>{try{
  const method=String(req.method||'GET').toUpperCase(),b=req.body||{};
  if(method==='POST'&&(req.headers.origin!=='https://exentia.pe'||!(req.headers['content-type']||'').toLowerCase().startsWith('application/json')))return reply(context,403,{ok:false,error:'Solicitud no autorizada'});
  if(method==='POST'&&['contractPinStatus','contractPinSetup'].includes(b.action))return reply(context,200,{ok:true,...await contractAuthorization(req,b.action==='contractPinStatus'?'status':'setup',b.pin,b.password)});
+ if(method==='POST'&&b.action==='taxMerge'){if(!Array.isArray(b.documents)||b.documents.length>3)throw Object.assign(Error('Documentos inválidos'),{status:400});try{return reply(context,200,{ok:true,data:require('../commercial/tax-pdf').combine(b.documents,String(b.ruc||''))});}catch(e){throw Object.assign(Error(e.message),{status:400});}}
  if(method==='POST'&&b.action==='taxPdf')return reply(context,200,{ok:true,data:await require('../commercial/tax-pdf').parsePdf(b.pdf,b.document)});
  if(method==='POST'&&b.action==='estimate'&&b.kind!=='group')return reply(context,200,{ok:true,data:individual(b)});
  if(method==='POST'&&b.action==='preview'&&b.kind!=='group'){const q={kind:'individual',data:individual(b),number:null,revision:null,createdAt:new Date().toISOString()};return fileReply(context,await require('../commercial/original-ppt').originalFile(q,b.format==='pptx'?'pptx':'presentation'))}
