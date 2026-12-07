@@ -9,6 +9,7 @@ on:
       - desarrollo/reparacion-ppt
       - desarrollo/control-contractual
       - feature/contract-signature
+      - feature/signature-layout
 permissions:
   contents: read
 jobs:
@@ -28,3 +29,5 @@ jobs:
       # The standalone exchange dashboard was removed; its API remains checked below.
       - run: node --check api/tipo-cambio/index.js
       - run: node --check api/panel/index.js && node --check api/commercial/documents.js
+      - run: node --check api/commercial-v2/index.js && node --check api/commercial/storage.js
+      - run: node --test api/crm/*.test.js
