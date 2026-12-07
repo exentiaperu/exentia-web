@@ -14,6 +14,7 @@ on:
       - feature/signature-alignment
       - feature/signature-symmetry
       - feature/social-links
+      - feature/social-slide-contrast
 permissions:
   contents: read
 jobs:
