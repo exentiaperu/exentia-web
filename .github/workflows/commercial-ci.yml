@@ -18,13 +18,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - run: npm install --prefix api --ignore-scripts --no-audit --no-fund
       - run: node api/commercial/pricing.test.js
       - run: node api/commercial/integration.test.js
       - run: node api/commercial/flow.test.js
       - run: node api/commercial/contract-control.test.js
       - run: node api/commercial/original-ppt.test.js
-      - run: node --check recursos/tipo-cambio-dashboard.js
+      # The standalone exchange dashboard was removed; its API remains checked below.
       - run: node --check api/tipo-cambio/index.js
       - run: node --check api/panel/index.js && node --check api/commercial/documents.js
