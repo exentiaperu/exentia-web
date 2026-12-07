@@ -102,6 +102,7 @@ async function word(q,sections){const children=[new Paragraph({children:[new Ima
  const lines=s.body.split('\n');for(let j=0;j<lines.length;j++)children.push(new Paragraph({keepNext:!!s.signers||!!sections[i+1]?.signers&&j===lines.length-1,spacing:{after:100,line:276},children:[new TextRun({text:lines[j],size:22,font:'Aptos'})]}));
  if(s.signers){const noBorder={style:BorderStyle.NONE,size:0,color:'FFFFFF'},borders={top:noBorder,bottom:noBorder,left:noBorder,right:noBorder,insideHorizontal:noBorder,insideVertical:noBorder};children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders,rows:[new TableRow({cantSplit:true,children:s.signers.map(a=>new TableCell({width:{size:50,type:WidthType.PERCENTAGE},children:[new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:2400,after:100},children:[new TextRun({text:'____________________________',size:20})]}),...[a.company,a.name,a.document,'Representante legal',a.role].map((t,k)=>new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:70},children:[new TextRun({text:t,size:20,bold:k===0||k===4,font:'Aptos'})]}))]}))})]}));}}
  const doc=new Document({creator:'EXENTIA S.A.C.',title:'Contrato de prestación de servicios',sections:[{properties:{page:{margin:{top:850,bottom:850,left:1080,right:1080}}},children,footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.CENTER,children:[new TextRun({text:'EXENTIA S.A.C. | RUC 20614920697 | Página ',size:16,color:colors.muted}),new TextRun({children:[PageNumber.CURRENT],size:16})]})]})}}]});return Packer.toBuffer(doc);}
+const representativeDefaults=Object.freeze({representanteExentia:'Alessandro Axel Valdizan Huaynalaya',dniExentia:'70052466',tipoDocExentia:'DNI',correoExentia:'contacto@exentia.pe'});
 function validateLegal(q,b){
  if(!b.confirmed)throw Object.assign(Error('Confirma la aceptación de las condiciones y las facultades de representación.'),{status:400});
  const all=q.kind==='group'?q.data.members:[q.data],selected=q.kind==='group'?all.find(x=>x.source===b.member):all[0];
@@ -109,7 +110,7 @@ function validateLegal(q,b){
  const l=b.legal||{}, f={...selected.formulario};
  const fail=message=>{throw Object.assign(Error(message),{status:400})};
  const required=['direccion','representante','dni','representanteExentia','dniExentia','inicio','fin','fechaFirma','lugarFirma','correoCliente','correoExentia','tipoDocCliente','tipoDocExentia'];
- for(const k of required){const v=String(l[k]??f[k]??'').trim();if(!v||v.length>500||/\[[^\]]+\]/.test(v)||/^\([^()]+\)$/.test(v))fail('Completa '+k);f[k]=v}
+ for(const k of required){const v=String(l[k]||f[k]||representativeDefaults[k]||'').trim();if(!v||v.length>500||/\[[^\]]+\]/.test(v)||/^\([^()]+\)$/.test(v))fail('Completa '+k);f[k]=v}
  f.condPago=String(l.condPago??f.condPago??'').trim().slice(0,1000);
  const ruc=String(l.ruc||selected.ruc||'').trim();if(!/^\d{11}$/.test(ruc))fail('RUC de 11 dígitos requerido');if(selected.ruc&&selected.ruc!==ruc)fail('El RUC no coincide con la cotización emitida');
  for(const [t,n] of [[f.tipoDocCliente,f.dni],[f.tipoDocExentia,f.dniExentia]]){if(!['DNI','CE','Pasaporte'].includes(t)||(t==='DNI'?!/^\d{8}$/.test(n):!/^[A-Za-z0-9-]{5,16}$/.test(n)))fail('Documento de representante inválido')}
@@ -144,7 +145,7 @@ async function contractPreview(q,b={}){
  const all=q.kind==='group'?q.data.members:[q.data],selected=q.kind==='group'?all.find(x=>x.source===b.member)||all[0]:all[0];
  const f={...selected.formulario},l=b.legal||{};
  const labels={direccion:'Domicilio fiscal del cliente',representante:'Nombre completo del representante legal del cliente',dni:'Número de documento del representante del cliente',representanteExentia:'Nombre completo del representante legal de EXENTIA',dniExentia:'Número de documento del representante de EXENTIA',inicio:'Fecha de inicio del contrato',fin:'Fecha de término del contrato',fechaFirma:'Fecha de firma del contrato',lugarFirma:'Ciudad de firma del contrato',correoCliente:'Correo electrónico del cliente',correoExentia:'Correo electrónico de EXENTIA',tipoDocCliente:'Tipo de documento del representante del cliente',tipoDocExentia:'Tipo de documento del representante de EXENTIA'};
- for(const k of Object.keys(labels)){const v=String(l[k]||f[k]||'').trim();f[k]=(!v||/^\[(?:PENDIENTE|FALTA)/i.test(v)||/^(?:pendiente de completar|falta completar)$/i.test(v))?'('+labels[k]+')':v.slice(0,500);}
+ for(const k of Object.keys(labels)){const v=String(l[k]||f[k]||representativeDefaults[k]||'').trim();f[k]=(!v||/^\[(?:PENDIENTE|FALTA)/i.test(v)||/^(?:pendiente de completar|falta completar)$/i.test(v))?'('+labels[k]+')':v.slice(0,500);}
  if(f.correoCliente==='('+labels.correoCliente+')'&&selected.formulario.correo)f.correoCliente=selected.formulario.correo;
  const {date,endDate}=require('./contract-control');if(date(f.inicio)&&!date(f.fin))f.fin=endDate(f.inicio,selected.duracion||12);
  const draft={...q,preliminary:true,number:q.number||'PRELIMINAR',revision:q.revision??0},data={...selected,ruc:l.ruc||selected.ruc||'(Número de RUC del cliente)',formulario:f};
