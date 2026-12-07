@@ -16,6 +16,34 @@ jobs:
       - run: node --check api/crm/index.js && node --check api/crm/storage.js && node --check api/crm/page.js
       - run: node -e "const vm=require('node:vm');const p=require('./api/crm/page');new vm.Script(p.split('<script>')[1].split('</script>')[0]);"
       - run: node --check api/panel/index.js && node --check api/auth-local/index.js
-      - name: Review existing dependency advisories
-        run: npm install --prefix api --package-lock-only --ignore-scripts --no-audit --no-fund && npm audit --prefix api --omit=dev --json
-        continue-on-error: true
+      - name: Resolve and test patched dependency tree
+        working-directory: api
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm explain image-size || true
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --omit=dev
+          npm ls image-size
+          node --test crm/*.test.js
+      - name: Test document generators
+        working-directory: api
+        run: |
+          node - <<'NODE'
+          const assert=require('node:assert/strict');
+          const {Document,Packer,Paragraph}=require('docx');
+          const PptxGenJS=require('pptxgenjs');
+          const {PDFDocument}=require('pdf-lib');
+          (async()=>{
+            const doc=new Document({sections:[{children:[new Paragraph('EXENTIA validation')]}]});
+            const d=await Packer.toBuffer(doc);assert.equal(d.subarray(0,2).toString(),'PK');
+            const ppt=new PptxGenJS();ppt.addSlide().addText('EXENTIA validation',{x:1,y:1,w:5,h:1});const p=await ppt.write({outputType:'nodebuffer'});assert.equal(p.subarray(0,2).toString(),'PK');
+            const pdf=await PDFDocument.create();pdf.addPage();const b=await pdf.save();assert.equal(Buffer.from(b).subarray(0,4).toString(),'%PDF');
+            console.log('DOCX, PPTX and PDF smoke tests passed');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-api-lock
+          path: api/package-lock.json
+
