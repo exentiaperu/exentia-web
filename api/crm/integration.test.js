@@ -1,0 +1,7 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {summarize}=require('./integration');
+const q=(id,revision,net,currency='PEN')=>({id,number:'2026-001',revision,estado:'Emitida',kind:'individual',data:{empresa:'Demo',ruc:'20123456789',net,currency}});
+test('latest revision per company and link by RUC',()=>{const x=summarize([q('a',0,300),q('b',1,450)],[],['b'],[{id:'l',ruc:'20123456789',origen:'Instagram',etapa:'Negociación'}]);assert.equal(x.quotes.length,1);assert.equal(x.quotes[0].net,450);assert.equal(x.quotes[0].accepted,true);assert.equal(x.linked[0].quotes[0].id,'b');assert.equal(x.channels[0].rate,0)});
+test('exclude unsigned contracts and addenda from active portfolio',()=>{const base={empresa:'Demo',ruc:'20123456789',net:100,currency:'USD',kind:'contract'};const x=summarize([], [{...base,id:'a',state:'Vigente'},{...base,id:'b',state:'Pendiente de firma'},{...base,id:'c',kind:'addendum',state:'Vigente'},{...base,id:'d',state:'Vencido'}],[],[]);assert.equal(x.clients.length,1);assert.equal(x.clients[0].contracts.length,1);assert.equal(x.clients[0].contracts[0].currency,'USD');assert.equal(x.pending.length,1);assert.equal(x.renewals.length,1)});
+test('no automatic linking of empty RUC',()=>{const x=summarize([q('a',0,300)],[],[],[{id:'l',ruc:'',origen:'Web',etapa:'Ganado'}]);assert.equal(x.linked[0].quotes.length,0);assert.equal(x.channels[0].rate,100)});
