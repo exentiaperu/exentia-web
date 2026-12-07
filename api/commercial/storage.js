@@ -81,6 +81,7 @@ function store(t,fetcher=fetch){
  async function signature(id){const r=await request(path('V5-SIGN-'+id+'.json'));if(r.status===404)return null;if(!r.ok)throw Error('No se pudo consultar firma');return r.json()}
  async function markSigned(c,signedAt,evidence){const old=await signature(c.id);if(old)return old;const item={id:c.id,schema:2,signedAt,evidence};if(await createExclusive('V5-SIGN-'+c.id+'.json',item))return item;return signature(c.id)}
  async function contractIndex(){const ns=(await names()).filter(n=>/^V5-LEGAL-[a-f0-9-]{36}\.json$/.test(n)),out=[];for(let i=0;i<ns.length;i+=8){const batch=await Promise.all(ns.slice(i,i+8).map(readName));for(const c of batch.filter(Boolean)){const sig=await signature(c.id);out.push({...c,...(sig?{signedAt:sig.signedAt}:{}),...require('./contract-control').status({...c,signedAt:sig?.signedAt})})}}return out.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
- return {read,list,write,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds,contractMeta,saveContractMeta,markSigned,contractIndex};
+ async function corporateSignature(){const r=await request(path('EXENTIA-FIRMA-CORPORATIVA-v1.png'));if(!r.ok)throw Object.assign(Error('Firma corporativa no disponible'),{status:503});const bytes=Buffer.from(await r.arrayBuffer());if(bytes.length>4000000||bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('Archivo de firma inválido');return bytes}
+ return {corporateSignature,read,list,write,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds,contractMeta,saveContractMeta,markSigned,contractIndex};
 }
 module.exports={token,store};
