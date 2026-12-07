@@ -19,10 +19,10 @@ jobs:
       - name: Resolve and test patched dependency tree
         working-directory: api
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm explain image-size || true
-          npm audit fix --package-lock-only --ignore-scripts --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund
+          npm explain image-size
+          npm view image-size version
+          npm audit fix --ignore-scripts --no-fund
           npm audit --omit=dev
           npm ls image-size
           node --test crm/*.test.js
