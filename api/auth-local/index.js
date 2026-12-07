@@ -48,7 +48,7 @@ async function handler(context,req){
  const {s}=await read(await headers());
  return reply(context,200,{authenticated:s.sessions.some(x=>x.id===digest(t,c.key))});
  }
- if(method!=='POST'||req.headers.origin!==origin||!(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))return reply(context,403,{ok:false});
+ if(method!=='POST'||!(req.headers.origin===origin||req.headers.origin==='https://white-plant-055c05310-26.centralus.1.azurestaticapps.net')||!(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))return reply(context,403,{ok:false});
  const b=req.body;
  if(!b||typeof b!=='object')return reply(context,400,{ok:false});
  if(b.action==='logout'){
