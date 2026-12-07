@@ -15,3 +15,7 @@ jobs:
       - run: node --test api/crm/*.test.js
       - run: node --check api/crm/index.js && node --check api/crm/storage.js && node --check api/crm/page.js
       - run: node -e "const vm=require('node:vm');const p=require('./api/crm/page');new vm.Script(p.split('<script>')[1].split('</script>')[0]);"
+      - run: node --check api/panel/index.js && node --check api/auth-local/index.js
+      - name: Review existing dependency advisories
+        run: npm install --prefix api --package-lock-only --ignore-scripts --no-audit --no-fund && npm audit --prefix api --omit=dev --json
+        continue-on-error: true
