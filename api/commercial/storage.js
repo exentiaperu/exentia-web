@@ -31,6 +31,18 @@ function store(t,fetcher=fetch){
  const all=[];for(let i=0;i<ns.length;i+=8)all.push(...(await Promise.all(ns.slice(i,i+8).map(readName))).filter(Boolean));return [...new Map(all.map(q=>[q.id,q])).values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  }
  async function write(q){const r=await request(path(recordName(q.id)),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)});if(!r.ok)throw Error('No se pudo guardar la nueva versión');return q}
+ async function changeDraft(id,expected,next){
+ const name=recordName(id),meta=await request(base+'/'+encodeURIComponent(name)+':?$select=id,eTag');
+ if(!meta.ok)throw Object.assign(Error('Borrador no encontrado'),{status:404});
+ const item=await meta.json();if(!item.id||!item.eTag)throw Error('No se pudo verificar versión del borrador');
+ const old=await readName(name);if(!old||old.number||old.estado!=='Borrador'||old.updatedAt!==expected&&!(old.updatedAt==null&&expected===old.createdAt))throw Object.assign(Error('El borrador cambió o ya no está editable. Recarga.'),{status:409});
+ const all=await list();if(all.some(x=>x.parent===id||x.data?.members?.some(m=>m.source===id)))throw Object.assign(Error('Este registro está vinculado a otra cotización. Consérvalo o duplica.'),{status:409});
+ const url='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/items/'+encodeURIComponent(item.id);
+ const res=await request(next?url+'/content':url,{method:next?'PUT':'DELETE',headers:{'If-Match':item.eTag,...(next?{'Content-Type':'application/json'}:{})},...(next?{body:JSON.stringify(next)}:{})});
+ if([409,412].includes(res.status))throw Object.assign(Error('El registro cambió. Recarga antes de continuar.'),{status:409});if(!res.ok)throw Error('No se pudo modificar el borrador');return next;
+ }
+ async function archive(id){const q=await read(id);const n='V6-ARCHIVE-'+id+'.json';const existing=await readName(n);if(existing)return existing;const item={schema:2,id,archivedAt:new Date().toISOString()};if(await createExclusive(n,item))return item;return readName(n);}
+ async function archivedIds(){return (await names()).map(n=>n.match(/^V6-ARCHIVE-([a-f0-9-]{36})\.json$/)?.[1]).filter(Boolean);}
  async function createExclusive(name,q){
  const bytes=Buffer.from(JSON.stringify(q));const session=await request(base+'/'+encodeURIComponent(name)+':/createUploadSession',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'fail',name}})});
  if([409,412].includes(session.status))return false;
@@ -82,6 +94,6 @@ function store(t,fetcher=fetch){
  async function markSigned(c,signedAt,evidence){const old=await signature(c.id);if(old)return old;const item={id:c.id,schema:2,signedAt,evidence};if(await createExclusive('V5-SIGN-'+c.id+'.json',item))return item;return signature(c.id)}
  async function contractIndex(){const ns=(await names()).filter(n=>/^V5-LEGAL-[a-f0-9-]{36}\.json$/.test(n)),out=[];for(let i=0;i<ns.length;i+=8){const batch=await Promise.all(ns.slice(i,i+8).map(readName));for(const c of batch.filter(Boolean)){const sig=await signature(c.id);out.push({...c,...(sig?{signedAt:sig.signedAt}:{}),...require('./contract-control').status({...c,signedAt:sig?.signedAt})})}}return out.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
  async function corporateSignature(){const r=await request(path('EXENTIA-FIRMA-CORPORATIVA-v1.png'));if(!r.ok)throw Object.assign(Error('Firma corporativa no disponible'),{status:503});const bytes=Buffer.from(await r.arrayBuffer());if(bytes.length>4000000||bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('Archivo de firma inválido');return bytes}
- return {corporateSignature,read,list,write,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds,contractMeta,saveContractMeta,markSigned,contractIndex};
+ return {corporateSignature,read,list,write,changeDraft,archive,archivedIds,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds,contractMeta,saveContractMeta,markSigned,contractIndex};
 }
 module.exports={token,store};

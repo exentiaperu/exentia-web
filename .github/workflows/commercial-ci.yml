@@ -20,6 +20,7 @@ on:
       - feature/social-slide-contrast
       - feature/facebook-icon-fix
       - feature/tax-autofill
+      - feature/quote-management
 permissions:
   contents: read
 jobs:
