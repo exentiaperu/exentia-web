@@ -11,6 +11,7 @@ on:
       - feature/contract-signature
       - feature/signature-layout
       - feature/contract-pin
+      - feature/signature-alignment
 permissions:
   contents: read
 jobs:
