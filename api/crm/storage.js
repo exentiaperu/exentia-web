@@ -18,6 +18,7 @@ function store(t,fetcher=fetch){
  async function list(){let url=root+':/children?$select=name&$top=200',ids=[];while(url){const r=await req(url);if(!r.ok)throw Error('Listado no disponible');const j=await r.json();for(const x of j.value||[]){const m=x.name.match(/^CRM-LEAD-([a-f0-9-]{36})\.json$/);if(m)ids.push(m[1]);}url=j['@odata.nextLink']||null;}const out=[];for(let i=0;i<ids.length;i+=6)out.push(...(await Promise.all(ids.slice(i,i+6).map(read))).map(x=>x.q));return out.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}
  async function create(q){const r=await req(path(q.id)+':/content',{method:'PUT',headers:{'Content-Type':'application/json','If-None-Match':'*'},body:JSON.stringify(q)});if(!r.ok)throw Error('No se pudo crear');return q}
  async function update(q,etag){const r=await req(path(q.id)+':/content',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':etag},body:JSON.stringify(q)});if([409,412].includes(r.status))fail('Otro cambio fue guardado; recarga antes de editar',409);if(!r.ok)throw Error('No se pudo guardar');return q}
- return {list,read,create,update};
+ async function remove(id,etag){const r=await req(path(id)+':',{method:'DELETE',headers:{'If-Match':etag}});if([409,412].includes(r.status))fail('Registro modificado; recarga',409);if(r.status===404)fail('Registro no encontrado',404);if(r.status!==204)throw Error('Eliminación no confirmada');}
+ return {list,read,create,update,remove};
 }
 module.exports={token,store};
