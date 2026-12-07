@@ -44,9 +44,26 @@ if(kind==='dj'&&facts.ejercicio?.value===2025){
  if(year===prev&&facts.ventasNetasDJ&&facts.ventasNetasDJ.value>=0&&!warnings.some(w=>w.includes('ventas netas no concilian'))){add('ventasMonto',Math.round(facts.ventasNetasDJ.value/12*100)/100,facts.ventasNetasDJ.page);fields.ventasMonto.estimated=true;fields.ventasMonto.code='463';fields.ventasMonto.period=year;fields.ventasMonto.label='Promedio histórico de ventas netas (12 meses)';}
 }
 if(kind==='dj'){for(const [k,v] of Object.entries(facts)){if(['activosNetos','inventarioMonto','ppeMonto','marcoContable','ejercicio','ventasNetasDJ','ingresosBrutosPrevMonto','ingresosNetosPrevMonto'].includes(k))fields[k]={...v};}}
+if(kind==='reporte'){const year=Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'America/Lima'}).format(new Date()));for(const [k,v] of Object.entries(reportPeriods(pages,year))){if(fields[k]&&fields[k].value!==v.value){delete fields[k];warnings.push('Ingresos del reporte inconsistentes: '+k);}else fields[k]=v;}}
 if(kind==='reporte'&&facts.activosNetos)fact('activosNetosReporte',facts.activosNetos.value,facts.activosNetos.page);
 if(!ruc)warnings.push('No se pudo identificar el RUC; revisar documento.');return {fields,facts,warnings,kind};}
 async function parsePdf(base64,kind){if(!['dj','reporte','ruc'].includes(kind)||typeof base64!=='string'||base64.length>14000000)throw Object.assign(Error('PDF inválido o superior a 10 MB'),{status:400});const bytes=Buffer.from(base64,'base64');if(bytes.subarray(0,5).toString()!=='%PDF-')throw Object.assign(Error('Adjunta un PDF válido'),{status:400});const pages=[];try{await require('pdf-parse')(bytes,{max:40,pagerender:async p=>{const t=await p.getTextContent({normalizeWhitespace:false,disableCombineTextItems:false});const line=positionedLines(t.items);pages.push(line);return line;}});if(!pages.join('').trim())throw Error('PDF sin texto seleccionable');return inspect(pages,kind);}catch(e){throw Object.assign(Error('No se pudo interpretar el PDF. Verifica el tipo de documento o completa manualmente.'),{status:400});}}
+
+function reportPeriods(pages,year){
+ const results={};const conflicts=new Set();
+ for(let i=0;i<pages.length;i++){
+ let years=[];
+ for(const line of normalize(pages[i]).split('\n')){
+ const header=line.trim().match(/^(?:(?:ejercicios?|periodos?|ano)\s*[:|]?\s*)?((?:20\d{2}\s+){1,5}20\d{2})$/i);
+ if(header){years=header[1].split(/\s+/).map(Number);continue;}
+ const row=line.match(/^\s*(Ingresos netos|Ingresos brutos|Ventas netas|Total activos netos)\s*:?\s+((?:[\d,]+(?:\.\d+)?\s+)*[\d,]+(?:\.\d+)?)\s*$/i);
+ if(!row||!years.length)continue;
+ const amounts=row[2].trim().split(/\s+/).map(num);if(amounts.length!==years.length)continue;
+ const label=row[1].toLowerCase();
+ for(let j=0;j<years.length;j++){const period=years[j];if(period!==year-1)continue;const key=label==='ingresos netos'?'ingresosNetosPrevMonto':label==='ingresos brutos'?'ingresosBrutosPrevMonto':null;if(!key)continue;const v={value:amounts[j],page:i+1,source:'reporte',period};if(results[key]&&results[key].value!==v.value)conflicts.add(key);else results[key]=v;}
+ }}
+ for(const k of conflicts)delete results[k];return results;
+}
 function combine(docs,expectedRuc=''){
 const valid=docs.filter(d=>d&&d.fields&&d.facts),ids=[...new Set(valid.map(d=>d.fields.ruc?.value).filter(Boolean))];
 if(ids.length>1||expectedRuc&&ids.some(x=>x!==expectedRuc))throw Error('Los documentos corresponden a un RUC diferente. No se aplicaron datos.');
@@ -55,4 +72,4 @@ for(const d of valid){const id=d.fields.ruc?.value;if(!id){warnings.push('Docume
 for(const [key,vs] of Object.entries(candidates)){const distinct=new Set(vs.map(v=>normalize(v.value).toUpperCase().replace(/\s+/g,' ').trim()));if(distinct.size===1){fields[key]=vs[0];continue;}if(key==='empresa'&&vs.some(v=>v.source==='ruc')){fields[key]=vs.find(v=>v.source==='ruc');continue;}conflicts[key]=vs;}
 return {fields,conflicts,warnings};
 }
-module.exports={inspect,parsePdf,combine,readCasillas,positionedLines};
+module.exports={inspect,parsePdf,combine,readCasillas,positionedLines,reportPeriods};
