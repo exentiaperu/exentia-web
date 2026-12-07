@@ -8,6 +8,7 @@ on:
       - desarrollo/plantilla-original-fx
       - desarrollo/reparacion-ppt
       - desarrollo/control-contractual
+      - feature/contract-signature
 permissions:
   contents: read
 jobs:
@@ -26,3 +27,4 @@ jobs:
       - run: node api/commercial/original-ppt.test.js
       - run: node --check recursos/tipo-cambio-dashboard.js
       - run: node --check api/tipo-cambio/index.js
+      - run: node --check api/panel/index.js && node --check api/commercial/documents.js
