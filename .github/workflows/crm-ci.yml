@@ -1,0 +1,17 @@
+name: CRM validation
+on:
+  push:
+    branches: ['feature/crm-mvp']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test api/crm/model.test.js
+      - run: node --check api/crm/index.js && node --check api/crm/storage.js && node --check api/crm/page.js
+      - run: node -e "const vm=require('node:vm');const p=require('./api/crm/page');new vm.Script(p.split('<script>')[1].split('</script>')[0]);"
