@@ -4,7 +4,8 @@
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
 
-  gtag('config', 'G-BTFK504H7P');
+  try{if(Number(localStorage.getItem('exentia_internal_until'))>Date.now())gtag('set',{traffic_type:'internal'});}catch(e){}
+gtag('config', 'G-BTFK504H7P');
 </script>
 <script type="text/javascript">
     (function(c,l,a,r,i,t,y){
