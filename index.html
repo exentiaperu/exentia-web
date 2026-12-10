@@ -7,6 +7,8 @@
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
 
+  // Use only a browser marker set after a successful administrative session check.
+  try { if(Number(localStorage.getItem('exentia_internal_until'))>Date.now()) gtag('set',{traffic_type:'internal'}); } catch(e){}
   gtag('config', 'G-BTFK504H7P');
 </script>
 <script type="text/javascript">
@@ -770,6 +772,10 @@ function sendEmail(){if(!valid())return;window.exentiaContactIntent?.('email','v
     if(!r.ok)return;
     const data=await r.json();
     const roles=data&&data.authenticated?['admin_exentia']:[];
+    try {
+      if(data&&data.authenticated){localStorage.setItem('exentia_internal_until',String(Date.now()+8*60*60*1000));gtag('set',{traffic_type:'internal'});}
+      else {localStorage.removeItem('exentia_internal_until');gtag('set',{traffic_type:'external'});}
+    }catch(e){}
     if(roles.includes('admin_exentia')){
       const item=document.getElementById('internalNav');
       if(item)item.style.display='';
