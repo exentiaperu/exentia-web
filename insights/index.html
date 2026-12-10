@@ -15,7 +15,8 @@
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-BTFK504H7P"></script>
 <script>
 window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}
-gtag('js',new Date());gtag('config','G-BTFK504H7P');
+gtag('js',new Date());try{if(Number(localStorage.getItem('exentia_internal_until'))>Date.now())gtag('set',{traffic_type:'internal'});}catch(e){}
+gtag('config','G-BTFK504H7P');
 </script>
 <script>
 (function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
