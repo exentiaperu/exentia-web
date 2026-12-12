@@ -45,5 +45,23 @@ const signedPdf=await PDFDocument.load(await signed.file(Object.keys(signed.file
 const g=await s.issue(create({kind:'group',action:'issue',reviewed:true,empresa:'GRUPO DEMO',members:[{id:q.id,discount:0},{id:both[0].id,discount:0}]},[q,both[0]],nextYear));assert.equal(g.number,'2027-002');assert.equal(Object.keys((await JSZip.loadAsync(await contractPackage(g,{member:q.id,confirmed:true,legal}))).files).length,2);
 assert.equal(await s.acceptance(q.id),null);const acceptance=await s.accept(q,{evidence:'Correo de prueba'});assert.equal(acceptance.number,q.number);assert.equal((await s.acceptance(q.id)).evidence,'Correo de prueba');assert.ok((await s.acceptedIds()).includes(q.id));assert.equal(await s.acceptance(rev.id),null);await s.putPack(q.id,Buffer.from('demo'));assert.equal((await s.getPack(q.id)).toString(),'demo');await s.putContract(q.id,rev.id,Buffer.from('contrato'));assert.deepEqual(await s.contracts(q.id),[rev.id]);assert.ok(writes.every(n=>n.startsWith('V2-')||n.startsWith('V3-')));
 const panel=require('node:fs').readFileSync(require('node:path').join(__dirname,'../panel/index.js'),'utf8');const pages=JSON.parse(panel.slice(panel.indexOf('const pages=')+12,panel.indexOf(';\nmodule.exports')));for(const p of Object.values(pages))for(const s of p.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(s[1]);
+
+const formalForm={perfilCliente:'sin-ruc',empresa:'PERSONA DE PRUEBA',actividadEconomica:'Comercio',regimen:'Por definir',formalServices:['ruc','regimen'],alcance:'Declaraciones mensuales'};
+const formalBody={kind:'individual',action:'issue',reviewed:true,formulario:formalForm,setup:200,monthly:150};
+const formal=await s.issue(create(formalBody,[],nextYear));
+assert.equal(formal.number,'2027-003');assert.equal(formal.data.ruc,'');assert.equal(formal.data.total,177);assert.equal(formal.data.setup,200);
+assert.equal((await s.read(formal.id)).data.formalizacion,true);
+assert.ok(quoteSections(formal).some(x=>x.body.includes('236.00 incluido IGV')));
+assert.ok(quoteSections(formal).some(x=>x.body.includes('177.00 incluido IGV')));
+assert.ok(!quoteSections(formal).some(x=>x.body.includes('20000000000')));
+const formalZip=await JSZip.loadAsync(await packageFor(formal));assert.equal(Object.keys(formalZip.files).length,3);
+for(const n of Object.keys(formalZip.files).filter(n=>n.endsWith('.pdf')))assert.ok((await PDFDocument.load(await formalZip.file(n).async('nodebuffer'))).getPageCount()>0);
+assert.throws(()=>create({...formalBody,formulario:{...formalForm,ruc:'10123456789'}},[],nextYear),/sin RUC/);
+assert.throws(()=>create({...formalBody,annual:100},[],nextYear),/declaración anual/i);
+assert.throws(()=>create({...formalBody,formulario:{...formalForm,alcance:''}},[],nextYear),/alcance/i);
+assert.throws(()=>validateLegal(formal,{confirmed:true,legal}),/persona natural/);
+const formalPage=require('../panel/formalization-page');for(const x of formalPage.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(x[1]);
+console.log('Persona natural sin RUC, correlativo compartido, importes, PDF/PPTX y controles: OK');
+
 console.log('Correlativos anuales concurrentes, revisiones, idempotencia, contratos completos, anexos y adendas: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
