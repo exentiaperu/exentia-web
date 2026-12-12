@@ -3,7 +3,7 @@ const {requireSession,contractAuthorization}=require('../auth-local/index');
 const {token,store}=require('../commercial/storage');
 const {create,individual,group,key}=require('../commercial/model');
 const headers={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'};
-const fileReply=(context,file,attachment=false)=>{context.res={status:200,headers:{...headers,'Content-Type':file.mime,'Content-Disposition':(attachment||file.mime!=='application/pdf'?'attachment':'inline')+'; filename="'+file.filename+'"'},body:file.bytes,isRaw:true}};
+const fileReply=(context,file,attachment=false)=>{context.res={status:200,headers:{...headers,'Content-Type':file.mime,...(file.presentationMode?{'X-EXENTIA-Presentation-Mode':file.presentationMode}:{}),'Content-Disposition':(attachment||file.mime!=='application/pdf'?'attachment':'inline')+'; filename="'+file.filename+'"'},body:file.bytes,isRaw:true}};
 const reply=(context,status,body)=>{context.res={status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'},body}};
 module.exports=async(context,req)=>{try{
  if(!await requireSession(req))return reply(context,403,{ok:false,error:'Sesión EXENTIA requerida'});

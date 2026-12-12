@@ -67,23 +67,44 @@ async function fill(bytes,q){
  await addSocialSlide(z,size);
  return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
-async function graph(t,url,options={}){try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(25000)})}catch(e){fail('No se pudo conectar con Microsoft 365. Reintenta la descarga; tus datos permanecen guardados.')}}
+async function graph(t,url,options={},deadline=Date.now()+20000){
+ const remaining=deadline-Date.now();
+ if(remaining<=0)fail('Microsoft 365 excedió el tiempo disponible para preparar el documento.');
+ try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(Math.min(remaining,18000))})}
+ catch(e){fail('No se pudo conectar con Microsoft 365. Reintenta la descarga; tus datos permanecen guardados.')}
+}
 async function originalFile(q,type){
  if(type==='quote')return oldFile(q,type);
  if(q.data.formalizacion&&type==='pptx')return oldFile(q,type);
  if(!['pptx','presentation'].includes(type))throw Object.assign(Error('Formato no disponible'),{status:400});
- const t=await token(),site=process.env.EXENTIA_SITE_ID;
+ let stage='autenticación';
+ try{
+ const t=await token(),site=process.env.EXENTIA_SITE_ID,deadline=Date.now()+18000;
  if(!site)fail('Conexión SharePoint no configurada.');
  let bytes,name;
  if(q.data.formalizacion){const generated=await oldFile(q,'pptx');bytes=generated.bytes;name=generated.filename.replace(/\.pptx$/i,'');}else{
+ stage='lectura plantilla';
  const source='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/EXENTIA_Plantilla_Madre_v4.pptx:/content';
- let r=await graph(t,source);
- if(!r.ok){r=await graph(t,'https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(DRIVE)+'/items/'+encodeURIComponent(ITEM)+'/content');}
+ let r=await graph(t,source,{},deadline);
+ if(!r.ok){r=await graph(t,'https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(DRIVE)+'/items/'+encodeURIComponent(ITEM)+'/content',{},deadline);}
  if(!r.ok)fail('No se pudo leer la plantilla original en la carpeta de cotizaciones (Microsoft 365: '+r.status+'). La cotización permanece guardada.');
- bytes=await fill(Buffer.from(await r.arrayBuffer()),q);name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';}
+ stage='personalización PPTX';bytes=await fill(Buffer.from(await r.arrayBuffer()),q);name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';}
  if(type==='pptx')return {bytes,mime:MIME,filename:name+'.pptx'};
- const base='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/'+encodeURIComponent('V4-PREVIEW-'+randomUUID()+'.pptx');let uploaded=false;
- try{const put=await graph(t,base+':/content',{method:'PUT',headers:{'Content-Type':MIME},body:bytes});if(!put.ok)fail('No se pudo preparar la presentación PDF; descarga el PPTX.');uploaded=true;const pdf=await graph(t,base+':/content?format=pdf');if(!pdf.ok)fail('Microsoft 365 no pudo convertir la presentación; descarga el PPTX original.');const result=Buffer.from(await pdf.arrayBuffer());if(result.subarray(0,5).toString()!=='%PDF-')fail('Conversión PDF no válida; descarga el PPTX.');return {bytes:result,mime:'application/pdf',filename:name+'.pdf'};}finally{if(uploaded){try{await graph(t,base,{method:'DELETE'})}catch(_){}}}
+ const base='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/'+encodeURIComponent('V4-PREVIEW-'+randomUUID()+'.pptx');let attempted=false;
+ try{
+ stage='carga temporal';attempted=true;
+ const put=await graph(t,base+':/content',{method:'PUT',headers:{'Content-Type':MIME},body:bytes},deadline);if(!put.ok)fail('No se pudo preparar la presentación PDF (Microsoft 365: '+put.status+').');
+ stage='conversión PDF';
+ const pdf=await graph(t,base+':/content?format=pdf',{},deadline);if(!pdf.ok)fail('Microsoft 365 no pudo convertir la presentación (HTTP '+pdf.status+').');const result=Buffer.from(await pdf.arrayBuffer());if(result.subarray(0,5).toString()!=='%PDF-')fail('Conversión PDF no válida.');return {bytes:result,mime:'application/pdf',filename:name+'.pdf',presentationMode:'original'};
+ }finally{if(attempted){try{await graph(t,base,{method:'DELETE'},Date.now()+2000)}catch(_){console.warn('[EXENTIA PPT] No se confirmó limpieza del archivo temporal.')}}}
+ }catch(e){
+ // Only presentations have an independent rendering path. Never substitute the
+ // editable corporate PPTX or change stored quotes, their terms or numbering.
+ console.warn('[EXENTIA PPT] Fallo en etapa: '+stage+'; código: '+(e?.status||'conexión/generación'));
+ if(type!=='presentation')throw e;
+ const file=await oldFile({...q,alternatePresentation:true},'presentation');
+ return {...file,filename:file.filename.replace(/\.pdf$/i,'-Alternativa.pdf'),presentationMode:'alternate'};
+ }
 }
 async function originalPackage(q){if(!q.number)throw Object.assign(Error('Emite primero'),{status:400});const z=new JSZip();for(const k of ['quote','pptx','presentation']){const f=await originalFile(q,k);z.file(f.filename,f.bytes)}return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'})}
 module.exports={fill,replacements,originalFile,originalPackage};
