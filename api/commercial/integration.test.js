@@ -96,44 +96,38 @@ assert.ok((await pptArchive.file('ppt/slides/slide10.xml').async('string')).incl
 assert.ok((await pptArchive.file('ppt/slides/slide12.xml').async('string')).includes('TikTok'));
 assert.ok((await pptArchive.file('ppt/slides/_rels/slide12.xml.rels').async('string')).includes('https://exentia.pe/'));
 assert.equal(await pptArchive.file('ppt/media/original.png').async('string'),'original');
-const originalFetch=global.fetch,envNames=['EXENTIA_TENANT_ID','EXENTIA_CLIENT_ID','EXENTIA_CLIENT_SECRET'],oldEnv=Object.fromEntries(envNames.map(k=>[k,process.env[k]]));
-const calls=[];const fixturePdf=await PDFDocument.create();fixturePdf.addPage([960,540]);const pdfFixture=Buffer.from(await fixturePdf.save());
-try{
- for(const k of envNames)process.env[k]='fixture-only';
- global.fetch=async(url,opts={})=>{
-  if(url.startsWith('https://login.microsoftonline.com/'))return new Response(JSON.stringify({access_token:'mock'}),{status:200});
-  assert.ok(url.startsWith('https://graph.microsoft.com/'));calls.push(opts.method||'GET');if(url.includes('EXENTIA_Plantilla_Madre_v4.pptx'))return new Response(motherBytes,{status:200});
-  if(opts.method==='PUT'){assert.ok((await JSZip.loadAsync(opts.body)).file('ppt/presentation.xml'));return new Response(JSON.stringify({id:'demo-item',parentReference:{driveId:'demo-drive'}}),{status:201});}
-  if(opts.method==='DELETE')return new Response(null,{status:204});
-  assert.ok(url.endsWith('/drives/demo-drive/items/demo-item/content?format=pdf'));return new Response(pdfFixture,{status:200});
- };
- const converted=await originalFile(revisedFormal,'presentation');assert.equal(converted.mime,'application/pdf');assert.deepEqual(converted.bytes,pdfFixture);assert.deepEqual(calls,['GET','PUT','GET','DELETE']);
-}finally{global.fetch=originalFetch;for(const k of envNames){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
-// Microsoft 365 connectivity failure must not prevent reading a presentation.
-try{
- for(const k of envNames)process.env[k]='fixture-only';
- global.fetch=async(url,opts={})=>{
-  if(url.startsWith('https://login.microsoftonline.com/'))return new Response(JSON.stringify({access_token:'mock'}),{status:200});
-  if(opts.method==='DELETE')return new Response(null,{status:204});
-  throw Error('Simulated connectivity failure');
- };
- for(const quote of [revisedFormal,q]){
-  const recovered=await originalFile(quote,'presentation');
-  assert.equal(recovered.presentationMode,'alternate');assert.ok(recovered.filename.endsWith('-Alternativa.pdf'));
-  assert.ok((await PDFDocument.load(recovered.bytes)).getPageCount()>0);
- }
- await assert.rejects(originalFile(q,'pptx'),/Microsoft 365/);
- global.fetch=async()=>{throw Error('Simulated token endpoint failure');};
- const recovered=await originalFile(revisedFormal,'presentation');
- assert.equal(recovered.presentationMode,'alternate');
- assert.equal((await originalFile(revisedFormal,'quote')).mime,'application/pdf');
-}finally{global.fetch=originalFetch;for(const k of envNames){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
-console.log('Continuidad ante fallos de Microsoft 365: PDF alternativo, sin reemplazar PPT original');
+const {clearMasterCache,replacements}=require('./original-ppt');
+const {SOURCE,fit}=require('./master-pdf');
+const fixturePdf=async(mode,fields)=>{
+ const doc=await PDFDocument.create();for(let i=0;i<12;i++)doc.addPage([960,540]);
+ doc.setSubject(JSON.stringify({schema:1,mode,source_sha256:SOURCE,fields}));
+ return Buffer.from(await doc.save());
+};
+const box=(id,key,text,x=50,y=100)=>({id,key,text,x,y,w:580,h:45,size:12,color:'111111',align:'left',anchor:'middle',margin:[0,0,0,0]});
+const formalFields={'1':[box(7,'shape',''),box(13,'shape','',50,200)],'3':[box(6,'shape','')],'10':[box(7,'shape','')]};
+const formalPdf=await fixturePdf('formal',formalFields),corporatePdf=await fixturePdf('corporate',{'1':[box(7,'template','{{SERVICE}}'),box(13,'template','{{CLIENT}}',50,200)]});
+const calls=[];
+const fetchAsset=async(t,url)=>{calls.push(url);assert.equal(t,'fixture-token');assert.ok(!url.includes('format=pdf'));return url.includes('01EYOQQF2NYB2N3IITFJEKBXVAJEDJAVAO')?formalPdf:corporatePdf};
+clearMasterCache();
+const generated=await originalFile(revisedFormal,'presentation',{token:'fixture-token',fetchAsset});
+assert.equal(generated.presentationMode,'master');assert.equal((await PDFDocument.load(generated.bytes)).getPageCount(),8);
+const corporate=await originalFile(q,'presentation',{token:'fixture-token',fetchAsset});
+assert.equal(corporate.presentationMode,'master');assert.equal((await PDFDocument.load(corporate.bytes)).getPageCount(),12-replacements(q).remove.length);
+assert.equal(calls.length,2);
+await originalFile(revisedFormal,'presentation',{token:'fixture-token',fetchAsset});assert.equal(calls.length,2);
+clearMasterCache();
+await assert.rejects(originalFile(revisedFormal,'presentation',{token:'fixture-token',fetchAsset:async()=>{throw Error('HTTP 503')}}),/plantilla madre original/);
+assert.equal((await originalFile(revisedFormal,'quote')).mime,'application/pdf');
+const longScope='Texto de prueba para validar que un párrafo muy extenso no se divida entre las diapositivas. '.repeat(7);
+const longQuote=create({...ruc10Body,formulario:{...ruc10Body.formulario,alcance:longScope}},[],nextYear);
+assert.equal(formalShapes(longQuote).map[3][6],'Servicio mensual según el alcance íntegro de la cotización formal.');
+assert.ok(quoteSections(longQuote).some(x=>x.body.includes(longScope.trim())));
+console.log('PDF original: fondo de plantilla, ajuste de texto, caché, sin conversión remota ni sustitución de diseño');
 await assert.rejects(s.deleteQuote(q.id,q.createdAt),/última revisión|aceptación|contrato|grupo/);
 const disposable=await s.issue(create(ruc10Body,[],nextYear));await s.deleteQuote(disposable.id,disposable.createdAt);assert.ok(!(await s.listActive()).some(x=>x.id===disposable.id));await assert.rejects(s.readActive(disposable.id),/eliminada/);const next=await s.issue(create(ruc10Body,[],nextYear));assert.notEqual(next.number,disposable.number);
 
 assert.ok(formalPage.includes('Ver PPT en PDF'));assert.ok(formalPage.includes('Compartir presentación PDF'));assert.ok(formalPage.includes('Modificar cotización'));
-console.log('Presentación profesional, condiciones, PPTX y conversión Graph simulada: OK');
+console.log('Presentación profesional, condiciones, PPTX y PDF de la plantilla madre: OK');
 
 console.log('Persona natural sin RUC, correlativo compartido, importes, PDF/PPTX y controles: OK');
 
