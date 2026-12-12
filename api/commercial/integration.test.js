@@ -111,6 +111,8 @@ const fetchAsset=async(t,url)=>{calls.push(url);assert.equal(t,'fixture-token');
 clearMasterCache();
 const generated=await originalFile(revisedFormal,'presentation',{token:'fixture-token',fetchAsset});
 assert.equal(generated.presentationMode,'master');assert.equal((await PDFDocument.load(generated.bytes)).getPageCount(),8);
+const socialPdf=await PDFDocument.load(generated.bytes);const {PDFName,PDFArray,PDFDict,PDFString}=require('pdf-lib');const annotations=socialPdf.getPage(7).node.Annots();assert.equal(annotations.size(),7);const urls=Array.from({length:annotations.size()},(_,i)=>annotations.lookup(i,PDFDict).lookup(PDFName.of('A'),PDFDict).lookup(PDFName.of('URI'),PDFString).decodeText());assert.ok(urls.includes('https://wa.me/51936917107'));assert.ok(urls.includes('https://exentia.pe/'));assert.ok(urls.includes('mailto:contacto@exentia.pe'));
+
 const corporate=await originalFile(q,'presentation',{token:'fixture-token',fetchAsset});
 assert.equal(corporate.presentationMode,'master');assert.equal((await PDFDocument.load(corporate.bytes)).getPageCount(),12-replacements(q).remove.length);
 assert.equal(calls.length,2);
