@@ -41,6 +41,22 @@ function store(t,fetcher=fetch){
  const res=await request(next?url+'/content':url,{method:next?'PUT':'DELETE',headers:{'If-Match':item.eTag,...(next?{'Content-Type':'application/json'}:{})},...(next?{body:JSON.stringify(next)}:{})});
  if([409,412].includes(res.status))throw Object.assign(Error('El registro cambió. Recarga antes de continuar.'),{status:409});if(!res.ok)throw Error('No se pudo modificar el borrador');return next;
  }
+ function deletionName(number){return 'V6-DELETE-'+require('node:crypto').createHash('sha256').update(String(number)).digest('hex')+'.json'}
+ async function deleted(q){const n=q.number||q.lineageNumber;return n?!!await readName(deletionName(n)):false}
+ async function readActive(id){const q=await read(id);if(await deleted(q))throw Object.assign(Error('Cotización eliminada'),{status:404});return q}
+ async function listActive(){const [all,ns]=await Promise.all([list(),names()]);const markers=new Set(ns.filter(n=>/^V6-DELETE-[a-f0-9]{64}\.json$/.test(n)));return all.filter(q=>!(q.number||q.lineageNumber)||!markers.has(deletionName(q.number||q.lineageNumber)))}
+ async function deleteQuote(id,expected){
+ const q=await readActive(id);
+ if(!q.number)return changeDraft(id,expected,null);
+ if((q.updatedAt||q.createdAt)!==expected)throw Object.assign(Error('La cotización cambió. Recarga.'),{status:409});
+ const all=await list(),line=all.filter(x=>x.number===q.number),ids=new Set(line.map(x=>x.id));
+ if(line.some(x=>(x.revision??0)>(q.revision??0)))throw Object.assign(Error('Elimina desde la última revisión.'),{status:409});
+ const ns=await names();
+ if(ns.some(n=>[...ids].some(i=>n==='V3-ACCEPT-'+i+'.json'||n.startsWith('V2-CONTRACT-'+i+'-')))||all.some(x=>x.number!==q.number&&x.data?.members?.some(m=>ids.has(m.source))))throw Object.assign(Error('La cotización tiene una aceptación, contrato o grupo vinculado y debe conservarse.'),{status:409});
+ const marker={schema:2,id:q.id,number:q.number,deletedAt:new Date().toISOString()};
+ if(!await createExclusive(deletionName(q.number),marker)&&!await deleted(q))throw Error('No se confirmó la eliminación');
+ return marker;
+ }
  async function archive(id){const q=await read(id);const n='V6-ARCHIVE-'+id+'.json';const existing=await readName(n);if(existing)return existing;const item={schema:2,id,archivedAt:new Date().toISOString()};if(await createExclusive(n,item))return item;return readName(n);}
  async function archivedIds(){return (await names()).map(n=>n.match(/^V6-ARCHIVE-([a-f0-9-]{36})\.json$/)?.[1]).filter(Boolean);}
  async function createExclusive(name,q){
@@ -55,7 +71,7 @@ function store(t,fetcher=fetch){
  return true;
  }
  async function issue(q){
- if(q.estado!=='Emitida')throw Error('Registro no emitible');
+ if(q.estado!=='Emitida')throw Error('Registro no emitible');if(await deleted(q))throw Object.assign(Error('Cotización eliminada; no se puede revisar.'),{status:409});
  for(let attempt=0;attempt<8;attempt++){
  const all=await list(),existing=all.find(x=>x.id===q.id);if(existing)return existing;
  let number=q.number, revision=q.revision;
@@ -94,6 +110,6 @@ function store(t,fetcher=fetch){
  async function markSigned(c,signedAt,evidence){const old=await signature(c.id);if(old)return old;const item={id:c.id,schema:2,signedAt,evidence};if(await createExclusive('V5-SIGN-'+c.id+'.json',item))return item;return signature(c.id)}
  async function contractIndex(){const ns=(await names()).filter(n=>/^V5-LEGAL-[a-f0-9-]{36}\.json$/.test(n)),out=[];for(let i=0;i<ns.length;i+=8){const batch=await Promise.all(ns.slice(i,i+8).map(readName));for(const c of batch.filter(Boolean)){const sig=await signature(c.id);out.push({...c,...(sig?{signedAt:sig.signedAt}:{}),...require('./contract-control').status({...c,signedAt:sig?.signedAt})})}}return out.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
  async function corporateSignature(){const r=await request(path('EXENTIA-FIRMA-CORPORATIVA-v1.png'));if(!r.ok)throw Object.assign(Error('Firma corporativa no disponible'),{status:503});const bytes=Buffer.from(await r.arrayBuffer());if(bytes.length>4000000||bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('Archivo de firma inválido');return bytes}
- return {corporateSignature,read,list,write,changeDraft,archive,archivedIds,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds,contractMeta,saveContractMeta,markSigned,contractIndex};
+ return {corporateSignature,read,list,readActive,listActive,deleteQuote,write,changeDraft,archive,archivedIds,issue,getPack,putPack,getContract,putContract,contracts,acceptance,accept,acceptedIds,contractMeta,saveContractMeta,markSigned,contractIndex};
 }
 module.exports={token,store};
