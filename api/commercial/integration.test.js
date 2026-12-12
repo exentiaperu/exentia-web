@@ -60,6 +60,9 @@ assert.throws(()=>create({...formalBody,formulario:{...formalForm,ruc:'101234567
 assert.throws(()=>create({...formalBody,annual:100},[],nextYear),/declaración anual/i);
 assert.throws(()=>create({...formalBody,formulario:{...formalForm,alcance:''}},[],nextYear),/alcance/i);
 assert.throws(()=>validateLegal(formal,{confirmed:true,legal}),/persona natural/);
+const ruc10Body={...formalBody,setup:0,formulario:{...formalForm,perfilCliente:'ruc10',ruc:'10123456789',formalServices:[]}};
+const ruc10=create(ruc10Body,[],nextYear);assert.equal(ruc10.data.setup,0);assert.equal(ruc10.data.net,150);assert.equal(ruc10.data.total,177);assert.ok(!quoteSections(ruc10).some(x=>x.title==='Honorarios profesionales'&&x.body.includes('pago único')));
+assert.throws(()=>create({...ruc10Body,setup:200},[],nextYear),/únicamente/);assert.throws(()=>create({...ruc10Body,monthly:0},[],nextYear),/únicamente/);assert.throws(()=>create({...ruc10Body,annual:300},[],nextYear),/únicamente/);
 const formalPage=require('../panel/formalization-page');for(const x of formalPage.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(x[1]);
 console.log('Persona natural sin RUC, correlativo compartido, importes, PDF/PPTX y controles: OK');
 
