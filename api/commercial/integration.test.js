@@ -46,23 +46,35 @@ const g=await s.issue(create({kind:'group',action:'issue',reviewed:true,empresa:
 assert.equal(await s.acceptance(q.id),null);const acceptance=await s.accept(q,{evidence:'Correo de prueba'});assert.equal(acceptance.number,q.number);assert.equal((await s.acceptance(q.id)).evidence,'Correo de prueba');assert.ok((await s.acceptedIds()).includes(q.id));assert.equal(await s.acceptance(rev.id),null);await s.putPack(q.id,Buffer.from('demo'));assert.equal((await s.getPack(q.id)).toString(),'demo');await s.putContract(q.id,rev.id,Buffer.from('contrato'));assert.deepEqual(await s.contracts(q.id),[rev.id]);assert.ok(writes.every(n=>n.startsWith('V2-')||n.startsWith('V3-')));
 const panel=require('node:fs').readFileSync(require('node:path').join(__dirname,'../panel/index.js'),'utf8');const pages=JSON.parse(panel.slice(panel.indexOf('const pages=')+12,panel.indexOf(';\nmodule.exports')));for(const p of Object.values(pages))for(const s of p.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(s[1]);
 
-const formalForm={perfilCliente:'sin-ruc',empresa:'PERSONA DE PRUEBA',actividadEconomica:'Comercio',regimen:'Por definir',formalServices:['ruc','regimen'],alcance:'Declaraciones mensuales'};
-const formalBody={kind:'individual',action:'issue',reviewed:true,formulario:formalForm,setup:200,monthly:150};
+const formalForm={perfilCliente:'sin-ruc',empresa:'PERSONA DE PRUEBA',actividadEconomica:'Comercio',regimen:'NRUS',formalServices:['ruc','regimen'],alcance:'Declaraciones mensuales'};
+const formalBody={kind:'individual',action:'issue',reviewed:true,formulario:formalForm,setup:200,monthly:200};
 const formal=await s.issue(create(formalBody,[],nextYear));
-assert.equal(formal.number,'2027-003');assert.equal(formal.data.ruc,'');assert.equal(formal.data.total,177);assert.equal(formal.data.setup,200);
+assert.equal(formal.number,'2027-003');assert.equal(formal.data.ruc,'');assert.equal(formal.data.total,236);assert.equal(formal.data.setup,200);
 assert.equal((await s.read(formal.id)).data.formalizacion,true);
 assert.ok(quoteSections(formal).some(x=>x.body.includes('236.00 incluido IGV')));
-assert.ok(quoteSections(formal).some(x=>x.body.includes('177.00 incluido IGV')));
+assert.ok(quoteSections(formal).some(x=>x.body.includes('236.00 incluido IGV')));
 assert.ok(!quoteSections(formal).some(x=>x.body.includes('20000000000')));
 const formalZip=await JSZip.loadAsync(await packageFor(formal));assert.equal(Object.keys(formalZip.files).length,3);
 for(const n of Object.keys(formalZip.files).filter(n=>n.endsWith('.pdf')))assert.ok((await PDFDocument.load(await formalZip.file(n).async('nodebuffer'))).getPageCount()>0);
 assert.throws(()=>create({...formalBody,formulario:{...formalForm,ruc:'10123456789'}},[],nextYear),/sin RUC/);
 assert.throws(()=>create({...formalBody,annual:100},[],nextYear),/declaración anual/i);
 assert.throws(()=>create({...formalBody,formulario:{...formalForm,alcance:''}},[],nextYear),/alcance/i);
-assert.throws(()=>validateLegal(formal,{confirmed:true,legal}),/persona natural/);
+assert.throws(()=>validateLegal(formal,{confirmed:true,legal}),/personas? naturales?/i);
 const ruc10Body={...formalBody,setup:0,formulario:{...formalForm,perfilCliente:'ruc10',ruc:'10123456789',formalServices:[]}};
-const ruc10=create(ruc10Body,[],nextYear);assert.equal(ruc10.data.setup,0);assert.equal(ruc10.data.net,150);assert.equal(ruc10.data.total,177);assert.ok(!quoteSections(ruc10).some(x=>x.title==='Honorarios profesionales'&&x.body.includes('pago único')));
+const ruc10=create(ruc10Body,[],nextYear);assert.equal(ruc10.data.setup,0);assert.equal(ruc10.data.net,200);assert.equal(ruc10.data.total,236);assert.ok(!quoteSections(ruc10).some(x=>x.title==='Honorarios profesionales'&&x.body.includes('pago único')));
 assert.throws(()=>create({...ruc10Body,setup:200},[],nextYear),/únicamente/);assert.throws(()=>create({...ruc10Body,monthly:0},[],nextYear),/únicamente/);assert.throws(()=>create({...ruc10Body,annual:300},[],nextYear),/únicamente/);
+const pricing=require('./formalization').pricing;
+for(const [regimen,min,rec,high] of [['NRUS',200,250,300],['RER',350,450,550],['RMT',500,650,850],['Régimen General',700,950,1200]]){
+ const body={...ruc10Body,monthly:min,formulario:{...ruc10Body.formulario,regimen}};
+ assert.equal(create(body,[],nextYear).data.floor,min);
+ assert.throws(()=>create({...body,monthly:min-1},[],nextYear),/mínimo/);
+ assert.throws(()=>create({...formalBody,monthly:min-1,formulario:{...formalForm,regimen}},[],nextYear),/mínimo/);
+ assert.equal(pricing(regimen,{ventas:31}).recommended,rec);assert.equal(pricing(regimen,{compras:101}).recommended,high);
+}
+const personalBody={...formalBody,setup:0,monthly:0,annual:300,formulario:{perfilCliente:'sin-negocio',empresa:'PERSONA DE PRUEBA',regimen:'Por definir'}};
+const personal=create(personalBody,[],nextYear);assert.equal(personal.data.annual,300);assert.equal(personal.data.net,0);
+assert.ok(quoteSections(personal).some(x=>x.body.includes('354.00 incluido IGV')));
+assert.throws(()=>create({...personalBody,annual:299},[],nextYear),/mínimo/);
 const formalPage=require('../panel/formalization-page');for(const x of formalPage.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(x[1]);
 console.log('Persona natural sin RUC, correlativo compartido, importes, PDF/PPTX y controles: OK');
 
