@@ -76,6 +76,32 @@ const personal=create(personalBody,[],nextYear);assert.equal(personal.data.annua
 assert.ok(quoteSections(personal).some(x=>x.body.includes('354.00 incluido IGV')));
 assert.throws(()=>create({...personalBody,annual:299},[],nextYear),/mínimo/);
 const formalPage=require('../panel/formalization-page');for(const x of formalPage.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(x[1]);
+
+const revisedFormal=create({...ruc10Body,parent:ruc10.id,formulario:{...ruc10Body.formulario,condPago:'Pago dentro de los primeros cinco días hábiles',inicioServicio:'Enero de 2027'}},[ruc10],nextYear);
+assert.ok(quoteSections(revisedFormal).some(x=>x.body.includes('Pago dentro de los primeros cinco días hábiles')));
+assert.ok(slides(revisedFormal).some(x=>x[2].includes('Pago dentro de los primeros cinco días')));
+assert.ok(slides(revisedFormal).some(x=>x[2].includes('Enero de 2027')));
+assert.ok(slides(revisedFormal).length>=7);
+const {originalFile}=require('./original-ppt');
+const actualPpt=await originalFile(revisedFormal,'pptx');
+const pptArchive=await JSZip.loadAsync(actualPpt.bytes);
+assert.ok(Object.keys(pptArchive.files).filter(x=>/^ppt\/slides\/slide\d+\.xml$/.test(x)).length>=7);
+const originalFetch=global.fetch,envNames=['EXENTIA_TENANT_ID','EXENTIA_CLIENT_ID','EXENTIA_CLIENT_SECRET'],oldEnv=Object.fromEntries(envNames.map(k=>[k,process.env[k]]));
+const calls=[];const fixturePdf=await PDFDocument.create();fixturePdf.addPage([960,540]);const pdfFixture=Buffer.from(await fixturePdf.save());
+try{
+ for(const k of envNames)process.env[k]='fixture-only';
+ global.fetch=async(url,opts={})=>{
+  if(url.startsWith('https://login.microsoftonline.com/'))return new Response(JSON.stringify({access_token:'mock'}),{status:200});
+  assert.ok(url.startsWith('https://graph.microsoft.com/'));calls.push(opts.method||'GET');
+  if(opts.method==='PUT'){assert.ok((await JSZip.loadAsync(opts.body)).file('ppt/presentation.xml'));return new Response('{}',{status:201});}
+  if(opts.method==='DELETE')return new Response(null,{status:204});
+  assert.ok(url.endsWith(':/content?format=pdf'));return new Response(pdfFixture,{status:200});
+ };
+ const converted=await originalFile(revisedFormal,'presentation');assert.equal(converted.mime,'application/pdf');assert.deepEqual(converted.bytes,pdfFixture);assert.deepEqual(calls,['PUT','GET','DELETE']);
+}finally{global.fetch=originalFetch;for(const k of envNames){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
+assert.ok(formalPage.includes('Ver PPT en PDF'));assert.ok(formalPage.includes('Compartir presentación PDF'));assert.ok(formalPage.includes('Modificar cotización'));
+console.log('Presentación profesional, condiciones, PPTX y conversión Graph simulada: OK');
+
 console.log('Persona natural sin RUC, correlativo compartido, importes, PDF/PPTX y controles: OK');
 
 console.log('Correlativos anuales concurrentes, revisiones, idempotencia, contratos completos, anexos y adendas: OK');
