@@ -69,7 +69,7 @@ async function fill(bytes,q){
 }
 async function graph(t,url,options={}){try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(25000)})}catch(e){fail('No se pudo conectar con Microsoft 365. Reintenta la descarga; tus datos permanecen guardados.')}}
 async function originalFile(q,type){
- if(type==='quote')return oldFile(q,type);
+ if(type==='quote'||q.data.formalizacion)return oldFile(q,type);
  if(!['pptx','presentation'].includes(type))throw Object.assign(Error('Formato no disponible'),{status:400});
  const t=await token(),site=process.env.EXENTIA_SITE_ID;
  if(!site)fail('Conexión SharePoint no configurada.');
