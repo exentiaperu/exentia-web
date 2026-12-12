@@ -82,22 +82,32 @@ assert.ok(quoteSections(revisedFormal).some(x=>x.body.includes('Pago dentro de l
 assert.ok(slides(revisedFormal).some(x=>x[2].includes('Pago dentro de los primeros cinco días')));
 assert.ok(slides(revisedFormal).some(x=>x[2].includes('Enero de 2027')));
 assert.ok(slides(revisedFormal).length>=7);
-const {originalFile}=require('./original-ppt');
-const actualPpt=await originalFile(revisedFormal,'pptx');
-const pptArchive=await JSZip.loadAsync(actualPpt.bytes);
-assert.ok(Object.keys(pptArchive.files).filter(x=>/^ppt\/slides\/slide\d+\.xml$/.test(x)).length>=7);
+const {originalFile,formalShapes,fillFormal}=require('./original-ppt');
+const mother=new JSZip(),shapeMap=formalShapes(revisedFormal).map;
+for(let n=1;n<=11;n++){mother.file('ppt/slides/slide'+n+'.xml','<p:sld><p:spTree>'+Object.keys(shapeMap[n]||{}).map(id=>'<p:sp><p:nvSpPr><p:cNvPr id="'+id+'"/></p:nvSpPr><p:txBody><a:p><a:r><a:t>Original</a:t></a:r></a:p></p:txBody></p:sp>').join('')+'</p:spTree></p:sld>');}
+mother.file('ppt/presentation.xml','<p:presentation><p:sldIdLst>'+Array.from({length:11},(_,i)=>'<p:sldId id="'+(256+i)+'" r:id="rId'+(i+2)+'"/>').join('')+'</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>');
+mother.file('ppt/_rels/presentation.xml.rels','<Relationships>'+Array.from({length:11},(_,i)=>'<Relationship Id="rId'+(i+2)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide'+(i+1)+'.xml"/>').join('')+'</Relationships>');
+mother.file('ppt/slides/_rels/slide11.xml.rels','<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>');
+mother.file('[Content_Types].xml','<Types></Types>');mother.file('ppt/media/original.png',Buffer.from('original'));
+const motherBytes=await mother.generateAsync({type:'nodebuffer'});
+const pptArchive=await JSZip.loadAsync(await fillFormal(motherBytes,revisedFormal));
+assert.equal((await pptArchive.file('ppt/presentation.xml').async('string')).match(/<p:sldId\b/g).length,8);
+assert.ok((await pptArchive.file('ppt/slides/slide10.xml').async('string')).includes('200.00'));
+assert.ok((await pptArchive.file('ppt/slides/slide12.xml').async('string')).includes('TikTok'));
+assert.ok((await pptArchive.file('ppt/slides/_rels/slide12.xml.rels').async('string')).includes('https://exentia.pe/'));
+assert.equal(await pptArchive.file('ppt/media/original.png').async('string'),'original');
 const originalFetch=global.fetch,envNames=['EXENTIA_TENANT_ID','EXENTIA_CLIENT_ID','EXENTIA_CLIENT_SECRET'],oldEnv=Object.fromEntries(envNames.map(k=>[k,process.env[k]]));
 const calls=[];const fixturePdf=await PDFDocument.create();fixturePdf.addPage([960,540]);const pdfFixture=Buffer.from(await fixturePdf.save());
 try{
  for(const k of envNames)process.env[k]='fixture-only';
  global.fetch=async(url,opts={})=>{
   if(url.startsWith('https://login.microsoftonline.com/'))return new Response(JSON.stringify({access_token:'mock'}),{status:200});
-  assert.ok(url.startsWith('https://graph.microsoft.com/'));calls.push(opts.method||'GET');
-  if(opts.method==='PUT'){assert.ok((await JSZip.loadAsync(opts.body)).file('ppt/presentation.xml'));return new Response('{}',{status:201});}
+  assert.ok(url.startsWith('https://graph.microsoft.com/'));calls.push(opts.method||'GET');if(url.includes('EXENTIA_Plantilla_Madre_v4.pptx'))return new Response(motherBytes,{status:200});
+  if(opts.method==='PUT'){assert.ok((await JSZip.loadAsync(opts.body)).file('ppt/presentation.xml'));return new Response(JSON.stringify({id:'demo-item',parentReference:{driveId:'demo-drive'}}),{status:201});}
   if(opts.method==='DELETE')return new Response(null,{status:204});
-  assert.ok(url.endsWith(':/content?format=pdf'));return new Response(pdfFixture,{status:200});
+  assert.ok(url.endsWith('/drives/demo-drive/items/demo-item/content?format=pdf'));return new Response(pdfFixture,{status:200});
  };
- const converted=await originalFile(revisedFormal,'presentation');assert.equal(converted.mime,'application/pdf');assert.deepEqual(converted.bytes,pdfFixture);assert.deepEqual(calls,['PUT','GET','DELETE']);
+ const converted=await originalFile(revisedFormal,'presentation');assert.equal(converted.mime,'application/pdf');assert.deepEqual(converted.bytes,pdfFixture);assert.deepEqual(calls,['GET','PUT','GET','DELETE']);
 }finally{global.fetch=originalFetch;for(const k of envNames){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
 // Microsoft 365 connectivity failure must not prevent reading a presentation.
 try{
@@ -119,6 +129,8 @@ try{
  assert.equal((await originalFile(revisedFormal,'quote')).mime,'application/pdf');
 }finally{global.fetch=originalFetch;for(const k of envNames){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
 console.log('Continuidad ante fallos de Microsoft 365: PDF alternativo, sin reemplazar PPT original');
+await assert.rejects(s.deleteQuote(q.id,q.createdAt),/última revisión|aceptación|contrato|grupo/);
+const disposable=await s.issue(create(ruc10Body,[],nextYear));await s.deleteQuote(disposable.id,disposable.createdAt);assert.ok(!(await s.listActive()).some(x=>x.id===disposable.id));await assert.rejects(s.readActive(disposable.id),/eliminada/);const next=await s.issue(create(ruc10Body,[],nextYear));assert.notEqual(next.number,disposable.number);
 
 assert.ok(formalPage.includes('Ver PPT en PDF'));assert.ok(formalPage.includes('Compartir presentación PDF'));assert.ok(formalPage.includes('Modificar cotización'));
 console.log('Presentación profesional, condiciones, PPTX y conversión Graph simulada: OK');

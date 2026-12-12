@@ -67,35 +67,66 @@ async function fill(bytes,q){
  await addSocialSlide(z,size);
  return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
+// Adapt the actual approved master by stable shape IDs, preserving media, layout and typography.
+function formalShapes(q){
+ const d=q.data,f=d.formulario,formal=require('./formalization'),personal=f.perfilCliente==='sin-negocio',nr=f.regimen==='NRUS';
+ const service=personal?'DECLARACIÓN ANUAL PERSONAL':d.net?'SERVICIO CONTABLE Y TRIBUTARIO':'FORMALIZACIÓN DE NEGOCIO';
+ const ref=q.number?q.number+' · Rev. '+String(q.revision??0).padStart(2,'0'):'VISTA PREVIA · SIN NUMERACIÓN';
+ const title=personal?'Rentas personales | FV 709':f.regimen==='Por definir'?'Régimen por evaluar':f.regimen;
+ const lines=formal.scope(d).join(' ').replace(/\s+/g,' ').trim(),chunks=[];let part='';
+ for(const word of lines.split(' ')){if(part.length+word.length+1>150&&part){chunks.push(part);part=''}part+=(part?' ':'')+word}if(part)chunks.push(part);
+ const m={1:{7:service,9:personal?'Asesoría profesional para cumplir tus obligaciones personales.':'Acompañamiento tributario y contable según el alcance de tu negocio.',13:d.empresa,14:ref},2:{4:personal?'Una gestión profesional de tu declaración anual.':'Servicios ajustados a la realidad y obligaciones de tu negocio.',7:'Tu necesidad',8:personal?'Declaración anual de rentas personales.':(f.perfilCliente==='sin-ruc'?'Emprendimiento por formalizar.':'Persona natural con negocio.'),11:'Alcance acordado',12:'Servicios incluidos según la cotización formal.',15:'Acompañamiento',16:'Coordinación, información y atención según alcance.',17:'Información clara',18:'Una sola coordinación',19:'Cumplimiento oportuno',21:'La propuesta detalla los servicios, honorarios y condiciones que acordaremos contigo.'},3:{2:'02',3:'ALCANCE DEL SERVICIO',4:personal?'Preparación de la declaración anual de rentas personales.':'Detalle de los servicios profesionales incluidos.',5:'Servicio 01',6:chunks[0]||'Según cotización formal.',8:chunks[1]?'Servicio 02':'',9:chunks[1]||'',11:chunks[2]?'Servicio 03':'',12:chunks[2]||'',14:chunks[3]?'Servicio 04':'',15:chunks[3]||'',17:chunks[4]?'Servicio 05':'',18:chunks[4]||'',20:chunks.length>5?'El alcance completo se detalla en la cotización formal.':'Los servicios adicionales requieren aprobación previa.'},5:{2:'03',3:personal?'DECLARACIÓN ANUAL':'CUMPLIMIENTO TRIBUTARIO',4:'Obligaciones según régimen y alcance contratado.',5:'Perfil',6:formal.profile(d),8:'Régimen / servicio',9:title,11:personal?'Información':nr?'Cuota mensual':'Declaraciones',12:personal?'Revisión de la información personal proporcionada.':nr?'Revisión de obligaciones y cuota del Nuevo RUS, si está contratada.':'Declaraciones mensuales según obligaciones y alcance pactado.',14:personal?'Presentación':'Registros',15:personal?'Según la documentación y alcance acordados.':nr?'El Nuevo RUS no exige libros contables ni FV 621.':'SIRE y registros electrónicos cuando correspondan y estén incluidos.',17:'Coordinación',18:'Entrega de información y aprobación del cliente según el servicio.',20:'No se incluyen obligaciones ni trámites ajenos al alcance acordado.'},9:{2:'04',3:'CONDICIONES COMERCIALES',4:'Propuesta válida por '+d.vigencia+' días calendario desde la emisión.',7:'Forma de pago',8:(f.condPago||'Según coordinación y alcance.').slice(0,85),11:'Inicio del servicio',12:(f.inicioServicio||'Previa aceptación y coordinación.').slice(0,85),15:'Servicios extra',16:'Se cotizan y aprueban por separado.',17:'El cliente entrega información completa y oportuna; EXENTIA atiende el alcance pactado.',18:'Las condiciones completas y las exclusiones figuran en la cotización formal.'},10:{2:'05',3:'INVERSIÓN',4:'Honorarios profesionales expresados en soles, más IGV.',6:d.net?'SERVICIO MENSUAL':personal?'DJ ANUAL PERSONAL':'SERVICIOS INICIALES',7:fee(d.net||d.setup||d.annual,'PEN'),8:'Total: '+fmt((d.net||d.setup||d.annual)*1.18,'PEN'),9:d.net?'Facturación mensual.':'Honorario por servicio.',10:'SERVICIOS INICIALES',11:d.net&&d.setup?fee(d.setup,'PEN'):'No contratado',12:d.net&&d.setup?'Pago único.':'Sin cobro adicional.',14:'DECLARACIÓN ANUAL',15:d.net&&d.annual?fee(d.annual,'PEN'):'Según alcance',16:d.net&&d.annual?'Honorario independiente.':personal?'Incluida arriba.':'Sin cargo separado.'},11:{4:personal?'Te acompañamos para cumplir tus obligaciones con claridad y oportunidad.':'Te acompañamos para que tu negocio cumpla, crezca y tome mejores decisiones.',6:'Una sola coordinación. Un mismo estándar. Acompañamiento profesional.',10:'Más que cumplir obligaciones.'}};
+ return {map:m,keep:[1,2,3,5,9,10,11]};
+}
+function replaceShapeText(xml,id,value){
+ let found=false;
+ const out=xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>{
+  if(!new RegExp('<p:cNvPr\\b[^>]*\\bid="'+id+'"').test(shape))return shape;
+  let first=true;found=true;
+  return shape.replace(/<a:t(?:\s[^>]*)?>[\s\S]*?<\/a:t>/g,()=>{if(!first)return '<a:t></a:t>';first=false;return '<a:t>'+esc(value)+'</a:t>'});
+ });
+ if(!found)fail('La plantilla madre cambió: no se encontró el campo '+id);
+ return out;
+}
+async function fillFormal(bytes,q){
+ let z;try{z=await JSZip.loadAsync(bytes)}catch(e){fail('La plantilla madre no es un PowerPoint válido.')}
+ const names=Object.keys(z.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n));if(names.length!==11)fail('La plantilla madre no coincide con la versión aprobada.');
+ const pp='ppt/presentation.xml',rp='ppt/_rels/presentation.xml.rels';let p=await z.file(pp).async('string');const rels=await z.file(rp).async('string'),size=/<p:sldSz\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(p);
+ const {map,keep}=formalShapes(q),byRel=new Map();for(const tag of rels.match(/<Relationship\b[^>]*\/>/g)||[]){const id=/\bId="([^"]+)"/.exec(tag)?.[1],n=/\bTarget="(?:\/ppt\/)?slides\/slide(\d+)\.xml"/.exec(tag)?.[1];if(id&&n)byRel.set(id,Number(n));}
+ let count=0;p=p.replace(/<p:sldId\b[^>]*\/>/g,tag=>{const id=/\br:id="([^"]+)"/.exec(tag)?.[1];if(!keep.includes(byRel.get(id)))return '';count++;return tag});if(count!==keep.length)fail('No se pudo identificar el orden de la plantilla madre.');
+ z.file(pp,p);for(const n of keep){const path='ppt/slides/slide'+n+'.xml';let xml=await z.file(path).async('string');for(const [id,value] of Object.entries(map[n]||{}))xml=replaceShapeText(xml,id,value);if(/\{\{[A-Z_]+\}\}/.test(xml))fail('Quedaron campos sin personalizar en la diapositiva '+n);z.file(path,xml);}
+ await addSocialSlide(z,size);return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
+}
+
 async function graph(t,url,options={},deadline=Date.now()+20000){
  const remaining=deadline-Date.now();
  if(remaining<=0)fail('Microsoft 365 excedió el tiempo disponible para preparar el documento.');
- try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(Math.min(remaining,18000))})}
+ try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(Math.min(remaining,25000))})}
  catch(e){fail('No se pudo conectar con Microsoft 365. Reintenta la descarga; tus datos permanecen guardados.')}
 }
 async function originalFile(q,type){
  if(type==='quote')return oldFile(q,type);
- if(q.data.formalizacion&&type==='pptx')return oldFile(q,type);
  if(!['pptx','presentation'].includes(type))throw Object.assign(Error('Formato no disponible'),{status:400});
  let stage='autenticación';
  try{
- const t=await token(),site=process.env.EXENTIA_SITE_ID,deadline=Date.now()+18000;
+ const t=await token(),site=process.env.EXENTIA_SITE_ID,deadline=Date.now()+30000;
  if(!site)fail('Conexión SharePoint no configurada.');
  let bytes,name;
- if(q.data.formalizacion){const generated=await oldFile(q,'pptx');bytes=generated.bytes;name=generated.filename.replace(/\.pptx$/i,'');}else{
+ {
  stage='lectura plantilla';
  const source='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/EXENTIA_Plantilla_Madre_v4.pptx:/content';
  let r=await graph(t,source,{},deadline);
  if(!r.ok){r=await graph(t,'https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(DRIVE)+'/items/'+encodeURIComponent(ITEM)+'/content',{},deadline);}
  if(!r.ok)fail('No se pudo leer la plantilla original en la carpeta de cotizaciones (Microsoft 365: '+r.status+'). La cotización permanece guardada.');
- stage='personalización PPTX';bytes=await fill(Buffer.from(await r.arrayBuffer()),q);name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';}
+ stage='personalización PPTX';bytes=await (q.data.formalizacion?fillFormal:fill)(Buffer.from(await r.arrayBuffer()),q);name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';}
  if(type==='pptx')return {bytes,mime:MIME,filename:name+'.pptx'};
  const base='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/'+encodeURIComponent('V4-PREVIEW-'+randomUUID()+'.pptx');let attempted=false;
  try{
  stage='carga temporal';attempted=true;
  const put=await graph(t,base+':/content',{method:'PUT',headers:{'Content-Type':MIME},body:bytes},deadline);if(!put.ok)fail('No se pudo preparar la presentación PDF (Microsoft 365: '+put.status+').');
  stage='conversión PDF';
- const pdf=await graph(t,base+':/content?format=pdf',{},deadline);if(!pdf.ok)fail('Microsoft 365 no pudo convertir la presentación (HTTP '+pdf.status+').');const result=Buffer.from(await pdf.arrayBuffer());if(result.subarray(0,5).toString()!=='%PDF-')fail('Conversión PDF no válida.');return {bytes:result,mime:'application/pdf',filename:name+'.pdf',presentationMode:'original'};
+ const item=await put.json().catch(()=>({}));const drive=item.parentReference?.driveId;const itemUrl=item.id&&drive?'https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(drive)+'/items/'+encodeURIComponent(item.id):null;
+ const pdf=await graph(t,itemUrl?itemUrl+'/content?format=pdf':base+':/content?format=pdf',{},deadline);if(!pdf.ok)fail('Microsoft 365 no pudo convertir la presentación (HTTP '+pdf.status+').');const result=Buffer.from(await pdf.arrayBuffer());if(result.subarray(0,5).toString()!=='%PDF-')fail('Conversión PDF no válida.');return {bytes:result,mime:'application/pdf',filename:name+'.pdf',presentationMode:'original'};
  }finally{if(attempted){try{await graph(t,base,{method:'DELETE'},Date.now()+2000)}catch(_){console.warn('[EXENTIA PPT] No se confirmó limpieza del archivo temporal.')}}}
  }catch(e){
  // Only presentations have an independent rendering path. Never substitute the
@@ -107,4 +138,4 @@ async function originalFile(q,type){
  }
 }
 async function originalPackage(q){if(!q.number)throw Object.assign(Error('Emite primero'),{status:400});const z=new JSZip();for(const k of ['quote','pptx','presentation']){const f=await originalFile(q,k);z.file(f.filename,f.bytes)}return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'})}
-module.exports={fill,replacements,originalFile,originalPackage};
+module.exports={fill,fillFormal,formalShapes,replaceShapeText,replacements,originalFile,originalPackage};
