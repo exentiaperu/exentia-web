@@ -69,15 +69,18 @@ async function fill(bytes,q){
 }
 async function graph(t,url,options={}){try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(25000)})}catch(e){fail('No se pudo conectar con Microsoft 365. Reintenta la descarga; tus datos permanecen guardados.')}}
 async function originalFile(q,type){
- if(type==='quote'||q.data.formalizacion)return oldFile(q,type);
+ if(type==='quote')return oldFile(q,type);
+ if(q.data.formalizacion&&type==='pptx')return oldFile(q,type);
  if(!['pptx','presentation'].includes(type))throw Object.assign(Error('Formato no disponible'),{status:400});
  const t=await token(),site=process.env.EXENTIA_SITE_ID;
  if(!site)fail('Conexión SharePoint no configurada.');
+ let bytes,name;
+ if(q.data.formalizacion){const generated=await oldFile(q,'pptx');bytes=generated.bytes;name=generated.filename.replace(/\.pptx$/i,'');}else{
  const source='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/EXENTIA_Plantilla_Madre_v4.pptx:/content';
  let r=await graph(t,source);
  if(!r.ok){r=await graph(t,'https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(DRIVE)+'/items/'+encodeURIComponent(ITEM)+'/content');}
  if(!r.ok)fail('No se pudo leer la plantilla original en la carpeta de cotizaciones (Microsoft 365: '+r.status+'). La cotización permanece guardada.');
- const bytes=await fill(Buffer.from(await r.arrayBuffer()),q),name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';
+ bytes=await fill(Buffer.from(await r.arrayBuffer()),q);name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';}
  if(type==='pptx')return {bytes,mime:MIME,filename:name+'.pptx'};
  const base='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/'+encodeURIComponent('V4-PREVIEW-'+randomUUID()+'.pptx');let uploaded=false;
  try{const put=await graph(t,base+':/content',{method:'PUT',headers:{'Content-Type':MIME},body:bytes});if(!put.ok)fail('No se pudo preparar la presentación PDF; descarga el PPTX.');uploaded=true;const pdf=await graph(t,base+':/content?format=pdf');if(!pdf.ok)fail('Microsoft 365 no pudo convertir la presentación; descarga el PPTX original.');const result=Buffer.from(await pdf.arrayBuffer());if(result.subarray(0,5).toString()!=='%PDF-')fail('Conversión PDF no válida; descarga el PPTX.');return {bytes:result,mime:'application/pdf',filename:name+'.pdf'};}finally{if(uploaded){try{await graph(t,base,{method:'DELETE'})}catch(_){}}}
