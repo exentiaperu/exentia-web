@@ -18,7 +18,8 @@ async function renderMaster(bytes,{mode,map,values,keep}){
    else if(mode==='formal'){if(!Object.hasOwn(map[n]||{},box.id))throw Error('Campo sin asignar en plantilla: '+n+'/'+box.id);value=map[n][box.id]}
    else value=box.text.replace(/\{\{([A-Z_]+)\}\}/g,(_,key)=>{if(!Object.hasOwn(values,key))throw Error('Campo sin asignar: '+key);return values[key]});
    if(value===undefined||value===null||String(value).trim()==='')continue;
-   const font=fonts[(box.serif?'serif':'')+(box.bold?'bold':'')+(box.italic?'italic':'')||'normal'];const text=safe(font,value),f=fit(font,text,box);
+   const frame=box.key==='pageNumber'?{...box,margin:[0,0,0,0]}:n===1&&box.id===7?{...box,w:Math.min(box.w,570)}:box;
+   const font=fonts[(box.serif?'serif':'')+(box.bold?'bold':'')+(box.italic?'italic':'')||'normal'];const text=safe(font,value),f=fit(font,text,frame);
    const occupied=f.lines.length*f.leading;let top=box.y+f.t+(box.anchor==='top'?0:Math.max(0,(f.height-occupied)/2));
    for(const line of f.lines){const tw=font.widthOfTextAtSize(line,f.size),offset=box.align==='center'?(f.width-tw)/2:box.align==='right'?f.width-tw:0;page.drawText(line,{x:box.x+f.l+offset,y:page.getHeight()-top-f.size*.84,size:f.size,font,color:color(box.color)});top+=f.leading}
   }
