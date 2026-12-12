@@ -22,6 +22,7 @@ function estimate(b){
  const selected=[...new Set(Array.isArray(f.formalServices)?f.formalServices:[])];
  if(selected.some(k=>!Object.hasOwn(catalog,k)))fail('Servicio no reconocido');
  const setup=amount(b.setup,'formalización'),net=amount(b.monthly,'mensualidad'),annual=amount(b.annual,'declaración anual');
+ if(perfil==='ruc10'&&(selected.length||setup||annual||!net))fail('Para RUC 10 con negocio cotiza únicamente el honorario mensual, sin cargos separados de formalización o DJ anual');
  if(!selected.length&&setup||selected.length&&!setup)fail('Selecciona servicios iniciales e ingresa su honorario');
  if(!setup&&!net&&!annual)fail('Ingresa al menos un honorario');
  if(annual&&(!net||!['RMT','Régimen General'].includes(regimen)))fail('La declaración anual requiere servicio mensual y régimen RMT o General confirmado');
@@ -29,7 +30,7 @@ function estimate(b){
  const correo=str(f.correo);if(correo&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo))fail('Correo inválido');
  const vigencia=Number(b.vigencia??15);if(!Number.isInteger(vigencia)||vigencia<1||vigencia>365)fail('Vigencia inválida');
  const actividadEconomica=str(f.actividadEconomica);if(!actividadEconomica)fail('Indica la actividad o negocio previsto');
- return {formalizacion:true,empresa,ruc,contacto:empresa,currency:'PEN',fx:1,net,normal:net,acc:net,payroll:0,annual,setup,regularization:0,pct:0,promo:0,promoMonths:0,promotional:net,floor:0,igv:round(net*.18),total:round(net*1.18),vigencia,duracion:12,warnings:[],pricing:{mode:'none',tax:{annual:!!annual}},formulario:{perfilCliente:perfil,empresa,ruc,contacto:empresa,correo,telefono:str(f.telefono,40),actividadEconomica,regimen,formalServices:selected,alcance,obs:str(f.obs,1000),tipo:net?'recurrente':'puntual',servicio:'Formalización y acompañamiento tributario'}};
+ return {formalizacion:true,empresa,ruc,contacto:empresa,currency:'PEN',fx:1,net,normal:net,acc:net,payroll:0,annual,setup,regularization:0,pct:0,promo:0,promoMonths:0,promotional:net,floor:0,igv:round(net*.18),total:round(net*1.18),vigencia,duracion:12,warnings:[],pricing:{mode:'none',tax:{annual:!!annual}},formulario:{perfilCliente:perfil,empresa,ruc,contacto:empresa,correo,telefono:str(f.telefono,40),actividadEconomica,regimen,formalServices:selected,alcance,obs:str(f.obs,1000),tipo:net?'recurrente':'puntual',servicio:perfil==='ruc10'?'Servicio contable y tributario mensual':'Formalización y acompañamiento tributario'}};
 }
 const money=n=>'S/ '+Number(n).toFixed(2);
 function feeLines(d){return [['Servicios iniciales (pago único)',d.setup],['Servicio mensual',d.net],['Declaración anual (cuando corresponda)',d.annual]].filter(x=>x[1]>0).map(([label,n])=>label+': '+money(n)+' + IGV ('+money(round(n*1.18))+' incluido IGV)');}
