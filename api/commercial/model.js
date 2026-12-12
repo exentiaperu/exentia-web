@@ -12,6 +12,7 @@ function cleanForm(d){if(!d||typeof d!=='object')err('Falta diagnóstico');const
 function individual(body){
  if(body.formulario?.perfilCliente)return require('./formalization').estimate(body);
  const f=cleanForm(body.formulario), p=engine(f), tier=Number(body.tier??1);
+ if(/^10\d{9}$/.test(f.ruc)&&f.tipo!=='puntual'&&f.servicio!=='Planillas y laboral')err('Para RUC 10 con negocio utiliza el cotizador Persona natural, con los mínimos comerciales por régimen. Las cotizaciones emitidas se conservan en el historial.');
  if(![0,1,2].includes(tier))err('Selecciona tarifa válida');
  if(f.tipo==='puntual')err('Utiliza el diagnóstico de servicios puntuales original; la nueva emisión corresponde a servicios recurrentes.');
  if(p.mode!=='none'&&!f.trabajadores)err('Indica la cantidad de trabajadores');
