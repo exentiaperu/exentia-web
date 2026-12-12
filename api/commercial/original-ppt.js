@@ -73,9 +73,19 @@ function formalShapes(q){
  const service=personal?'DECLARACIÓN ANUAL PERSONAL':d.net?'SERVICIO CONTABLE Y TRIBUTARIO':'FORMALIZACIÓN DE NEGOCIO';
  const ref=q.number?q.number+' · Rev. '+String(q.revision??0).padStart(2,'0'):'VISTA PREVIA · SIN NUMERACIÓN';
  const title=personal?'Rentas personales | FV 709':f.regimen==='Por definir'?'Régimen por evaluar':f.regimen;
- const lines=formal.scope(d).join(' ').replace(/\s+/g,' ').trim(),chunks=[];let part='';
- for(const word of lines.split(' ')){if(part.length+word.length+1>150&&part){chunks.push(part);part=''}part+=(part?' ':'')+word}if(part)chunks.push(part);
- const m={1:{7:service,9:personal?'Asesoría profesional para cumplir tus obligaciones personales.':'Acompañamiento tributario y contable según el alcance de tu negocio.',13:d.empresa,14:ref},2:{4:personal?'Una gestión profesional de tu declaración anual.':'Servicios ajustados a la realidad y obligaciones de tu negocio.',7:'Tu necesidad',8:personal?'Declaración anual de rentas personales.':(f.perfilCliente==='sin-ruc'?'Emprendimiento por formalizar.':'Persona natural con negocio.'),11:'Alcance acordado',12:'Servicios incluidos según la cotización formal.',15:'Acompañamiento',16:'Coordinación, información y atención según alcance.',17:'Información clara',18:'Una sola coordinación',19:'Cumplimiento oportuno',21:'La propuesta detalla los servicios, honorarios y condiciones que acordaremos contigo.'},3:{2:'02',3:'ALCANCE DEL SERVICIO',4:personal?'Preparación de la declaración anual de rentas personales.':'Detalle de los servicios profesionales incluidos.',5:'Servicio 01',6:chunks[0]||'Según cotización formal.',8:chunks[1]?'Servicio 02':'',9:chunks[1]||'',11:chunks[2]?'Servicio 03':'',12:chunks[2]||'',14:chunks[3]?'Servicio 04':'',15:chunks[3]||'',17:chunks[4]?'Servicio 05':'',18:chunks[4]||'',20:chunks.length>5?'El alcance completo se detalla en la cotización formal.':'Los servicios adicionales requieren aprobación previa.'},5:{2:'03',3:personal?'DECLARACIÓN ANUAL':'CUMPLIMIENTO TRIBUTARIO',4:'Obligaciones según régimen y alcance contratado.',5:'Perfil',6:formal.profile(d),8:'Régimen / servicio',9:title,11:personal?'Información':nr?'Cuota mensual':'Declaraciones',12:personal?'Revisión de la información personal proporcionada.':nr?'Revisión de obligaciones y cuota del Nuevo RUS, si está contratada.':'Declaraciones mensuales según obligaciones y alcance pactado.',14:personal?'Presentación':'Registros',15:personal?'Según la documentación y alcance acordados.':nr?'El Nuevo RUS no exige libros contables ni FV 621.':'SIRE y registros electrónicos cuando correspondan y estén incluidos.',17:'Coordinación',18:'Entrega de información y aprobación del cliente según el servicio.',20:'No se incluyen obligaciones ni trámites ajenos al alcance acordado.'},9:{2:'04',3:'CONDICIONES COMERCIALES',4:'Propuesta válida por '+d.vigencia+' días calendario desde la emisión.',7:'Forma de pago',8:(f.condPago||'Según coordinación y alcance.').slice(0,85),11:'Inicio del servicio',12:(f.inicioServicio||'Previa aceptación y coordinación.').slice(0,85),15:'Servicios extra',16:'Se cotizan y aprueban por separado.',17:'El cliente entrega información completa y oportuna; EXENTIA atiende el alcance pactado.',18:'Las condiciones completas y las exclusiones figuran en la cotización formal.'},10:{2:'05',3:'INVERSIÓN',4:'Honorarios profesionales expresados en soles, más IGV.',6:d.net?'SERVICIO MENSUAL':personal?'DJ ANUAL PERSONAL':'SERVICIOS INICIALES',7:fee(d.net||d.setup||d.annual,'PEN'),8:'Total: '+fmt((d.net||d.setup||d.annual)*1.18,'PEN'),9:d.net?'Facturación mensual.':'Honorario por servicio.',10:'SERVICIOS INICIALES',11:d.net&&d.setup?fee(d.setup,'PEN'):'No contratado',12:d.net&&d.setup?'Pago único.':'Sin cobro adicional.',14:'DECLARACIÓN ANUAL',15:d.net&&d.annual?fee(d.annual,'PEN'):'Según alcance',16:d.net&&d.annual?'Honorario independiente.':personal?'Incluida arriba.':'Sin cargo separado.'},11:{4:personal?'Te acompañamos para cumplir tus obligaciones con claridad y oportunidad.':'Te acompañamos para que tu negocio cumpla, crezca y tome mejores decisiones.',6:'Una sola coordinación. Un mismo estándar. Acompañamiento profesional.',10:'Más que cumplir obligaciones.'}};
+ // Use whole service items or a complete reference to the detailed formal quote.
+ const complete=(s,max=150,fallback='Detalle íntegro en la cotización formal.')=>{const t=String(s||'').replace(/\s+/g,' ').trim();return t.length<=max?t:fallback};
+ const scopeItems=formal.scope(d).filter(x=>!x.startsWith('Observaciones: '));
+ const rows=[];
+ if(d.net)rows.push(['Servicio mensual',complete(f.alcance,180,'Servicio mensual según el alcance íntegro de la cotización formal.')]);
+ if(d.setup)rows.push(['Servicios iniciales',complete(scopeItems.filter(x=>!x.startsWith('Servicio mensual: ')&&!x.startsWith('Declaración anual')).join('; '),180,'Servicios de formalización seleccionados en la cotización formal.')]);
+ if(d.annual)rows.push(['Declaración anual',personal?'Preparación y presentación de la DJ anual de rentas personales (FV 709), según el alcance acordado.':'Declaración anual empresarial según el régimen y el alcance pactados.']);
+ rows.push(['Coordinación','Entrega de información y aprobación del cliente para los servicios contratados.']);
+ if(f.obs)rows.push(['Observaciones',complete(f.obs,160,'Observaciones y exclusiones detalladas en la cotización formal.')]);
+ if(rows.length<5)rows.push(['Servicios adicionales','Todo trabajo fuera del alcance se cotiza y aprueba por separado.']);
+ while(rows.length<5)rows.push(['','']);
+ 
+ const m={1:{7:service,9:personal?'Asesoría profesional para cumplir tus obligaciones personales.':'Acompañamiento tributario y contable según el alcance de tu negocio.',13:d.empresa,14:ref},2:{4:personal?'Una gestión profesional de tu declaración anual.':'Servicios ajustados a la realidad y obligaciones de tu negocio.',7:'Tu necesidad',8:personal?'Declaración anual de rentas personales.':(f.perfilCliente==='sin-ruc'?'Emprendimiento por formalizar.':'Persona natural con negocio.'),11:'Alcance acordado',12:'Servicios incluidos según la cotización formal.',15:'Acompañamiento',16:'Coordinación, información y atención según alcance.',17:'Información clara',18:'Una sola coordinación',19:'Cumplimiento oportuno',21:'La propuesta detalla los servicios, honorarios y condiciones que acordaremos contigo.'},3:{2:'02',3:'ALCANCE DEL SERVICIO',4:personal?'Preparación de la declaración anual de rentas personales.':'Detalle de los servicios profesionales incluidos.',5:rows[0][0],6:rows[0][1],8:rows[1][0],9:rows[1][1],11:rows[2][0],12:rows[2][1],14:rows[3][0],15:rows[3][1],17:rows[4][0],18:rows[4][1],20:'El alcance completo y las exclusiones se detallan en la cotización formal.'},5:{2:'03',3:personal?'DECLARACIÓN ANUAL':'CUMPLIMIENTO TRIBUTARIO',4:'Obligaciones según régimen y alcance contratado.',5:'Perfil',6:formal.profile(d),8:'Régimen / servicio',9:title,11:personal?'Información':nr?'Cuota mensual':'Declaraciones',12:personal?'Revisión de la información personal proporcionada.':nr?'Revisión de obligaciones y cuota del Nuevo RUS, si está contratada.':'Declaraciones mensuales según obligaciones y alcance pactado.',14:personal?'Presentación':'Registros',15:personal?'Según la documentación y alcance acordados.':nr?'El Nuevo RUS no exige libros contables ni FV 621.':'SIRE y registros electrónicos cuando correspondan y estén incluidos.',17:'Coordinación',18:'Entrega de información y aprobación del cliente según el servicio.',20:'No se incluyen obligaciones ni trámites ajenos al alcance acordado.'},9:{2:'04',3:'CONDICIONES COMERCIALES',4:'Propuesta válida por '+d.vigencia+' días calendario desde la emisión.',7:'Forma de pago',8:complete(f.condPago||'Según coordinación y alcance.',105,'Condiciones de pago detalladas en la cotización formal.'),11:'Inicio del servicio',12:complete(f.inicioServicio||'Previa aceptación y coordinación.',105,'Inicio según la fecha pactada en la cotización formal.'),15:'Servicios extra',16:'Se cotizan y aprueban por separado.',17:'El cliente entrega información completa y oportuna; EXENTIA atiende el alcance pactado.',18:'Las condiciones completas y las exclusiones figuran en la cotización formal.'},10:{2:'05',3:'INVERSIÓN',4:'Honorarios profesionales expresados en soles, más IGV.',6:d.net?'SERVICIO MENSUAL':personal?'DJ ANUAL PERSONAL':'SERVICIOS INICIALES',7:fee(d.net||d.setup||d.annual,'PEN'),8:'Total: '+fmt((d.net||d.setup||d.annual)*1.18,'PEN'),9:d.net?'Facturación mensual.':'Honorario por servicio.',10:'SERVICIOS INICIALES',11:d.net&&d.setup?fee(d.setup,'PEN'):'No contratado',12:d.net&&d.setup?'Pago único.':'Sin cobro adicional.',14:'DECLARACIÓN ANUAL',15:d.net&&d.annual?fee(d.annual,'PEN'):'Según alcance',16:d.net&&d.annual?'Honorario independiente.':personal?'Incluida arriba.':'Sin cargo separado.'},11:{4:personal?'Te acompañamos para cumplir tus obligaciones con claridad y oportunidad.':'Te acompañamos para que tu negocio cumpla, crezca y tome mejores decisiones.',6:'Una sola coordinación. Un mismo estándar. Acompañamiento profesional.',10:'Más que cumplir obligaciones.'}};
  return {map:m,keep:[1,2,3,5,9,10,11]};
 }
 function replaceShapeText(xml,id,value){
@@ -83,7 +93,10 @@ function replaceShapeText(xml,id,value){
  const out=xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>{
   if(!new RegExp('<p:cNvPr\\b[^>]*\\bid="'+id+'"').test(shape))return shape;
   let first=true;found=true;
-  return shape.replace(/<a:t(?:\s[^>]*)?>[\s\S]*?<\/a:t>/g,()=>{if(!first)return '<a:t></a:t>';first=false;return '<a:t>'+esc(value)+'</a:t>'});
+  let edited=shape.replace(/<a:t(?:\s[^>]*)?>[\s\S]*?<\/a:t>/g,()=>{if(!first)return '<a:t></a:t>';first=false;return '<a:t>'+esc(value)+'</a:t>'});
+  // Preserve the original frame and permit text to shrink inside it.
+  edited=edited.replace(/<a:bodyPr\b([^>]*?)\/>/g,'<a:bodyPr$1><a:normAutofit/></a:bodyPr>').replace(/<a:(?:noAutofit|spAutoFit)\s*\/>/g,'<a:normAutofit/>');
+  return edited;
  });
  if(!found)fail('La plantilla madre cambió: no se encontró el campo '+id);
  return out;
@@ -98,44 +111,55 @@ async function fillFormal(bytes,q){
  await addSocialSlide(z,size);return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
 
-async function graph(t,url,options={},deadline=Date.now()+20000){
- const remaining=deadline-Date.now();
- if(remaining<=0)fail('Microsoft 365 excedió el tiempo disponible para preparar el documento.');
- try{return await fetch(url,{...options,headers:{Authorization:'Bearer '+t,...options.headers},signal:AbortSignal.timeout(Math.min(remaining,25000))})}
- catch(e){fail('No se pudo conectar con Microsoft 365. Reintenta la descarga; tus datos permanecen guardados.')}
+const ASSETS={
+ pptx:{id:ITEM,name:'EXENTIA_Plantilla_Madre_v4.pptx'},
+ corporate:{id:'01EYOQQF4WWUGQ54BQVFBKMCVVMPTZGH7Z',name:'EXENTIA_Madre_corporate_PDF_v5.pdf'},
+ formal:{id:'01EYOQQF2NYB2N3IITFJEKBXVAJEDJAVAO',name:'EXENTIA_Madre_formal_PDF_v5.pdf'}
+};
+const assetsCache=new Map();
+async function downloadGraph(t,url,deadline){
+ const remaining=()=>Math.max(1,deadline-Date.now());
+ let r=await fetch(url,{headers:{Authorization:'Bearer '+t},redirect:'manual',signal:AbortSignal.timeout(Math.min(remaining(),8000))});
+ if([301,302,303,307,308].includes(r.status)){
+  const location=r.headers.get('location');if(!location)throw Error('redirección sin destino');
+  const u=new URL(location);if(u.protocol!=='https:'||!/(^|\.)(sharepoint\.com|sharepoint-df\.com|onedrive\.com|1drv\.com|storage\.live\.com|microsoft\.com|sharepointonline\.com)$/.test(u.hostname))throw Error('destino de descarga no permitido');
+  r=await fetch(location,{signal:AbortSignal.timeout(Math.min(remaining(),10000)),redirect:'follow'});
+ }
+ if(!r.ok)throw Error('HTTP '+r.status);
+ return Buffer.from(await r.arrayBuffer());
 }
-async function originalFile(q,type){
+async function readMaster(mode,t,site,fetchAsset=downloadGraph){
+ const hit=assetsCache.get(mode);if(hit&&hit.expires>Date.now())return hit.bytes;
+ const asset=ASSETS[mode];if(!asset)throw Error('Tipo de plantilla inválido');
+ const byId='https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(DRIVE)+'/items/'+encodeURIComponent(asset.id)+'/content';
+ const byPath=site?'https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/'+encodeURIComponent(asset.name)+':/content':null;
+ const urls=[byId,...(byPath?[byPath]:[])];let reason='conexión';
+ const deadline=Date.now()+18000;
+ for(const url of urls){if(Date.now()>=deadline)break;try{
+  const bytes=await fetchAsset(t,url,deadline);
+  if(mode==='pptx'){if(bytes.subarray(0,2).toString()!=='PK')throw Error('PPTX inválido');const hash=require('node:crypto').createHash('sha256').update(bytes).digest('hex');if(hash!==require('./master-pdf').SOURCE)throw Error('La plantilla madre cambió de versión');}
+  else if(bytes.subarray(0,5).toString()!=='%PDF-')throw Error('PDF de plantilla inválido');
+  assetsCache.set(mode,{bytes,expires:Date.now()+10*60*1000});return bytes;
+ }catch(e){reason=/^HTTP \d+$/.test(e.message)?e.message:e.name==='TimeoutError'?'tiempo agotado':/inválido|cambió/.test(e.message)?'plantilla no válida':'conexión/redirección'}}
+ console.warn('[EXENTIA PPT] Lectura plantilla '+mode+': '+reason);
+ fail('No se pudo recuperar la plantilla madre original ('+reason+'). La cotización permanece guardada. Puedes abrir la cotización formal o reintentar la presentación.');
+}
+function clearMasterCache(){assetsCache.clear()}
+async function originalFile(q,type,options={}){
  if(type==='quote')return oldFile(q,type);
  if(!['pptx','presentation'].includes(type))throw Object.assign(Error('Formato no disponible'),{status:400});
- let stage='autenticación';
- try{
- const t=await token(),site=process.env.EXENTIA_SITE_ID,deadline=Date.now()+30000;
- if(!site)fail('Conexión SharePoint no configurada.');
- let bytes,name;
- {
- stage='lectura plantilla';
- const source='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/EXENTIA_Plantilla_Madre_v4.pptx:/content';
- let r=await graph(t,source,{},deadline);
- if(!r.ok){r=await graph(t,'https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(DRIVE)+'/items/'+encodeURIComponent(ITEM)+'/content',{},deadline);}
- if(!r.ok)fail('No se pudo leer la plantilla original en la carpeta de cotizaciones (Microsoft 365: '+r.status+'). La cotización permanece guardada.');
- stage='personalización PPTX';bytes=await (q.data.formalizacion?fillFormal:fill)(Buffer.from(await r.arrayBuffer()),q);name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';}
- if(type==='pptx')return {bytes,mime:MIME,filename:name+'.pptx'};
- const base='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(site).replace(/%2C/g,',')+'/drive/root:/EXENTIA/Cotizaciones/'+encodeURIComponent('V4-PREVIEW-'+randomUUID()+'.pptx');let attempted=false;
- try{
- stage='carga temporal';attempted=true;
- const put=await graph(t,base+':/content',{method:'PUT',headers:{'Content-Type':MIME},body:bytes},deadline);if(!put.ok)fail('No se pudo preparar la presentación PDF (Microsoft 365: '+put.status+').');
- stage='conversión PDF';
- const item=await put.json().catch(()=>({}));const drive=item.parentReference?.driveId;const itemUrl=item.id&&drive?'https://graph.microsoft.com/v1.0/drives/'+encodeURIComponent(drive)+'/items/'+encodeURIComponent(item.id):null;
- const pdf=await graph(t,itemUrl?itemUrl+'/content?format=pdf':base+':/content?format=pdf',{},deadline);if(!pdf.ok)fail('Microsoft 365 no pudo convertir la presentación (HTTP '+pdf.status+').');const result=Buffer.from(await pdf.arrayBuffer());if(result.subarray(0,5).toString()!=='%PDF-')fail('Conversión PDF no válida.');return {bytes:result,mime:'application/pdf',filename:name+'.pdf',presentationMode:'original'};
- }finally{if(attempted){try{await graph(t,base,{method:'DELETE'},Date.now()+2000)}catch(_){console.warn('[EXENTIA PPT] No se confirmó limpieza del archivo temporal.')}}}
- }catch(e){
- // Only presentations have an independent rendering path. Never substitute the
- // editable corporate PPTX or change stored quotes, their terms or numbering.
- console.warn('[EXENTIA PPT] Fallo en etapa: '+stage+'; código: '+(e?.status||'conexión/generación'));
- if(type!=='presentation')throw e;
- const file=await oldFile({...q,alternatePresentation:true},'presentation');
- return {...file,filename:file.filename.replace(/\.pdf$/i,'-Alternativa.pdf'),presentationMode:'alternate'};
+ const t=options.token||await token(),site=process.env.EXENTIA_SITE_ID;
+ const name=String(q.data.empresa||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'-').slice(0,60)+'-Propuesta';
+ if(type==='pptx'){
+  const original=await readMaster('pptx',t,site,options.fetchAsset);
+  const bytes=await (q.data.formalizacion?fillFormal:fill)(original,q);
+  return {bytes,mime:MIME,filename:name+'.pptx'};
  }
+ const mode=q.data.formalizacion?'formal':'corporate',background=await readMaster(mode,t,site,options.fetchAsset);
+ const formal=q.data.formalizacion?formalShapes(q):null,values=formal?null:replacements(q);
+ const keep=formal?[...formal.keep,12]:Array.from({length:12},(_,i)=>i+1).filter(n=>!values.remove.includes(n));
+ const bytes=await require('./master-pdf').renderMaster(background,{mode,map:formal?.map,values,keep});
+ return {bytes,mime:'application/pdf',filename:name+'.pdf',presentationMode:'master'};
 }
-async function originalPackage(q){if(!q.number)throw Object.assign(Error('Emite primero'),{status:400});const z=new JSZip();for(const k of ['quote','pptx','presentation']){const f=await originalFile(q,k);z.file(f.filename,f.bytes)}return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'})}
-module.exports={fill,fillFormal,formalShapes,replaceShapeText,replacements,originalFile,originalPackage};
+async function originalPackage(q,options={}){if(!q.number)throw Object.assign(Error('Emite primero'),{status:400});const z=new JSZip();for(const k of ['quote','pptx','presentation']){const f=await originalFile(q,k,options);z.file(f.filename,f.bytes)}return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'})}
+module.exports={fill,fillFormal,formalShapes,replaceShapeText,replacements,originalFile,originalPackage,readMaster,clearMasterCache};
