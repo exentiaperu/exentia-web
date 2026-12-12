@@ -99,6 +99,27 @@ try{
  };
  const converted=await originalFile(revisedFormal,'presentation');assert.equal(converted.mime,'application/pdf');assert.deepEqual(converted.bytes,pdfFixture);assert.deepEqual(calls,['PUT','GET','DELETE']);
 }finally{global.fetch=originalFetch;for(const k of envNames){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
+// Microsoft 365 connectivity failure must not prevent reading a presentation.
+try{
+ for(const k of envNames)process.env[k]='fixture-only';
+ global.fetch=async(url,opts={})=>{
+  if(url.startsWith('https://login.microsoftonline.com/'))return new Response(JSON.stringify({access_token:'mock'}),{status:200});
+  if(opts.method==='DELETE')return new Response(null,{status:204});
+  throw Error('Simulated connectivity failure');
+ };
+ for(const quote of [revisedFormal,q]){
+  const recovered=await originalFile(quote,'presentation');
+  assert.equal(recovered.presentationMode,'alternate');assert.ok(recovered.filename.endsWith('-Alternativa.pdf'));
+  assert.ok((await PDFDocument.load(recovered.bytes)).getPageCount()>0);
+ }
+ await assert.rejects(originalFile(q,'pptx'),/Microsoft 365/);
+ global.fetch=async()=>{throw Error('Simulated token endpoint failure');};
+ const recovered=await originalFile(revisedFormal,'presentation');
+ assert.equal(recovered.presentationMode,'alternate');
+ assert.equal((await originalFile(revisedFormal,'quote')).mime,'application/pdf');
+}finally{global.fetch=originalFetch;for(const k of envNames){if(oldEnv[k]===undefined)delete process.env[k];else process.env[k]=oldEnv[k]}}
+console.log('Continuidad ante fallos de Microsoft 365: PDF alternativo, sin reemplazar PPT original');
+
 assert.ok(formalPage.includes('Ver PPT en PDF'));assert.ok(formalPage.includes('Compartir presentación PDF'));assert.ok(formalPage.includes('Modificar cotización'));
 console.log('Presentación profesional, condiciones, PPTX y conversión Graph simulada: OK');
 
