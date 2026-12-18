@@ -29,3 +29,46 @@ assert.equal(periods.ingresosBrutosPrevMonto.value,24000);
 assert.equal(periods.ingresosNetosPrevMonto.period,2025);
 assert.equal(Object.keys(reportPeriods(['Ingresos netos 10000 20000'],2026)).length,0);
 console.log('Reporte tributario por ejercicio: OK');
+
+const tributos = (...rows) => inspect(['FICHA RUC\nRUC: '+ruc, 'Registro de Tributos Afectos\nTributo Afecto desde Marca de Exoneración\n'+rows.join('\n')],'ruc').fields.regimen;
+const alta = '01/01/2025';
+for (const [text,expected] of [
+  ['RENTA - RÉGIMEN MYPE TRIBUTARIO','RMT'],['RENTA - RÉGIMEN ESPECIAL','RER'],
+  ['RENTA - REGIMEN GENERAL','Régimen General'],['NUEVO RUS','NRUS'],
+  ['03121','RMT'],['3111','RER'],['3031','Régimen General'],['4131','NRUS']
+]) {
+  const reg=tributos('IGV - OPER. INT. '+alta,text+' '+alta+' - - -');
+  assert.equal(reg.value,expected); assert.equal(reg.page,2);
+}
+for (const line of ['RENTA REGIMEN ESPECIAL INACTIVO','RENTA MYPE TRIBUTARIO NO AFECTO',
+  'RENTA REGIMEN ESPECIAL BAJA '+alta,'RMT 01/01/2999','3111 31/02/2025',
+  '3121 RENTA REGIMEN ESPECIAL '+alta,'IGV '+alta,'RENTA 5TA CATEGORIA RETENCIONES '+alta]) {
+  assert.equal(tributos(line),undefined,line);
+}
+assert.equal(tributos('3111 '+alta,'3121 '+alta),undefined);
+assert.equal(tributos('3111 BAJA '+alta,'3121 '+alta).value,'RMT');
+assert.equal(tributos('Tributo Fecha de alta Fecha de baja','3121 '+alta+' 02/02/2025'),undefined);
+assert.equal(tributos('Establecimientos Anexos','3111 '+alta),undefined);
+console.log('Ficha RUC: tributos, fechas, bajas y ambigüedad OK');
+
+const fichaCir=inspect(['Reporte de Ficha RUC Lima, 01/03/2026\nEJEMPLO S.A.C.\n'+ruc+'\nInformación General del Contribuyente\nEstado del Contribuyente ACTIVO\nCondición del Domicilio Fiscal HABIDO\nFecha de Inicio de Actividades 15/03/2023\n6920 - ACTIVIDADES DE CONTABILIDAD,\nActividad Económica Principal TENEDURÍA DE LIBROS\nDomicilio Fiscal\nDepartamento ICA\nDistrito CHINCHA ALTA\nTipo y Nombre Vía AV. PRUEBA\nNro 100','Registro de Tributos Afectos\nTributo Afecto desde Marca de\nRENTA - REGIMEN MYPE TRIBUTARIO 01/01/2025 - - -'],'ruc');
+assert.equal(fichaCir.fields.ruc.value,ruc);
+assert.equal(fichaCir.fields.empresa.value,'EJEMPLO S.A.C.');
+assert.equal(fichaCir.fields.direccion.value,'AV. PRUEBA NRO 100 CHINCHA ALTA ICA');
+assert.equal(fichaCir.fields.actividadEconomica.value,'6920 - ACTIVIDADES DE CONTABILIDAD, TENEDURÍA DE LIBROS');
+assert.equal(fichaCir.fields.condicionRuc.value,'HABIDO');
+assert.equal(fichaCir.fields.regimen.value,'RMT');
+assert.equal(fichaCir.fields.regimen.page,2);
+const now=Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'America/Lima'}).format(new Date()));
+const annual=inspect(['REPORTE TRIBUTARIO\nEmitido el 01/11/'+now+'\nEJEMPLO S.A.C.\nRUC: '+ruc,
+  'INFORMACIÓN ECONÓMICO - FINANCIERA\n'+(now-1)+' '+(now-2)+'\nIngresos Netos del periodo 12,000 R 10,000 O\nTotal Activos Netos 0 O 11,222 R',
+  'EJERCICIO ANTERIOR ('+(now-1)+') EJERCICIO CORRIENTE ('+now+')\nMES VENTAS INGRESOS NETOS MES VENTAS INGRESOS NETOS\nTOTAL EJERCICIO 1,000 2,000 123 TOTAL EJERCICIO 9,500 8,500 765',
+  'TRABAJADORES DECLARADOS EN LA PLANILLA MENSUAL\n'+now+' '+(now-1)+'\nNúmero de trabajadores dependientes - Rentas de 5ta. Categoría 0 9\nNúmero de trabajadores independientes - Rentas de 4ta. Categoría 25 22'],'reporte');
+assert.equal(annual.fields.ingresosNetosPrevMonto.value,12000);
+assert.equal(annual.fields.activosNetosReporte.value,0);
+assert.equal(annual.fields.trabajadores.value,0);
+assert.equal(annual.fields.ingresosActualMonto.value,8500);
+assert.equal(annual.fields.ingresosBrutosPrevMonto,undefined);
+assert.throws(()=>combine([fichaCir,inspect(['REPORTE TRIBUTARIO\nRUC: 20999999998'],'reporte')]),/RUC/);
+assert.equal(inspect(['FORMULARIO 710 RENTA ANUAL 2025\nRUC '+ruc+'\nOpción utilizada para elaborar contabilidad NIIF para las PYME'],'dj').fields.marcoContable.value,'NIIF para las PYME');
+console.log('CIR sin dos puntos, importes por ejercicio y planilla: OK');
