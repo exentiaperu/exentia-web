@@ -29,3 +29,24 @@ assert.equal(periods.ingresosBrutosPrevMonto.value,24000);
 assert.equal(periods.ingresosNetosPrevMonto.period,2025);
 assert.equal(Object.keys(reportPeriods(['Ingresos netos 10000 20000'],2026)).length,0);
 console.log('Reporte tributario por ejercicio: OK');
+
+const tributos = (...rows) => inspect(['FICHA RUC\nRUC: '+ruc, 'Registro de Tributos Afectos\nTributo Afecto desde Marca de Exoneración\n'+rows.join('\n')],'ruc').fields.regimen;
+const alta = '01/01/2025';
+for (const [text,expected] of [
+  ['RENTA - RÉGIMEN MYPE TRIBUTARIO','RMT'],['RENTA - RÉGIMEN ESPECIAL','RER'],
+  ['RENTA - REGIMEN GENERAL','Régimen General'],['NUEVO RUS','NRUS'],
+  ['03121','RMT'],['3111','RER'],['3031','Régimen General'],['4131','NRUS']
+]) {
+  const reg=tributos('IGV - OPER. INT. '+alta,text+' '+alta+' - - -');
+  assert.equal(reg.value,expected); assert.equal(reg.page,2);
+}
+for (const line of ['RENTA REGIMEN ESPECIAL INACTIVO','RENTA MYPE TRIBUTARIO NO AFECTO',
+  'RENTA REGIMEN ESPECIAL BAJA '+alta,'RMT 01/01/2999','3111 31/02/2025',
+  '3121 RENTA REGIMEN ESPECIAL '+alta,'IGV '+alta,'RENTA 5TA CATEGORIA RETENCIONES '+alta]) {
+  assert.equal(tributos(line),undefined,line);
+}
+assert.equal(tributos('3111 '+alta,'3121 '+alta),undefined);
+assert.equal(tributos('3111 BAJA '+alta,'3121 '+alta).value,'RMT');
+assert.equal(tributos('Tributo Fecha de alta Fecha de baja','3121 '+alta+' 02/02/2025'),undefined);
+assert.equal(tributos('Establecimientos Anexos','3111 '+alta),undefined);
+console.log('Ficha RUC: tributos, fechas, bajas y ambigüedad OK');

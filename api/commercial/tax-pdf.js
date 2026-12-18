@@ -25,13 +25,64 @@ function readCasillas(pages,year){
  return result;
 }
 function positionedLines(items){const rows=[];for(const item of items){if(!item.str.trim())continue;const [,,,,x,y]=item.transform;let row=rows.find(r=>Math.abs(r.y-y)<=2);if(!row){row={y,items:[]};rows.push(row)}row.items.push({x,text:item.str.trim()});}return rows.sort((a,b)=>b.y-a.y).map(r=>r.items.sort((a,b)=>a.x-b.x).map(t=>t.text).join(' ')).join('\n');}
+// La CIR puede listar tributos con «Afecto desde» sin la palabra ACTIVO.
+function regimenFicha(pages, warnings, today = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Lima'}).format(new Date())) {
+  const codes = {'3121':'RMT','3111':'RER','3031':'Régimen General','4131':'NRUS'};
+  const found = new Map();
+  let table = false, ambiguous = false, hasEndColumn = false;
+  for (const [i, page] of pages.entries()) {
+    for (const raw of normalize(page).toUpperCase().split('\n')) {
+      const line = raw.replace(/[|\t]/g,' ').replace(/\s+/g,' ').trim();
+      if (/^(?:REGISTRO DE )?TRIBUTOS AFECTOS\b/.test(line)) {
+        table = true;
+        hasEndColumn = false;
+        continue;
+      }
+      if (/^(?:REPRESENTANTES|ESTABLECIMIENTOS|PERSONAS VINCULADAS|DATOS DE |INFORMACION HISTORICA|HISTORICO|TRIBUTOS DE BAJA|BAJAS)\b/.test(line)) {
+        table = false;
+        continue;
+      }
+      if (table && /FECHA DE BAJA|AFECTO HASTA/.test(line)) hasEndColumn = true;
+      if (/\b(?:INACTIVO|NO AFECTO|BAJA|RETENCION(?:ES)?|SUSPENDIDO|NO VIGENTE)\b/.test(line)) continue;
+      if (hasEndColumn && /FECHA DE BAJA|AFECTO HASTA/.test(line)) continue;
+      const explicit = /\b(?:ACTIVO|AFECTO|VIGENTE)$/.test(line);
+      if (!table && !(explicit && /^(?:RENTA|NUEVO RUS|NRUS)\b/.test(line))) continue;
+      const match = line.match(/^(?:0?(3121|3111|3031|4131)\b\s*[-:]?\s*)?(RENTA\b|NUEVO RUS\b|NRUS\b|RER\b|RMT\b|REGIMEN\b|(?=\d{2}\/\d{2}\/\d{4}))/);
+      if (!match) continue;
+      const code = codes[match[1]];
+      if (!code && !match[2]) continue;
+      const labels = [
+        [/\b(?:MYPE TRIBUTARIO|RMT)\b/, 'RMT'],
+        [/\b(?:REGIMEN ESPECIAL|RER)\b/, 'RER'],
+        [/\b(?:REGIMEN GENERAL|RENTA\s*[-:]?\s*3(?:RA|ERA)?\.?\s*CATEG(?:ORIA)?\.?\s*[-:]?\s*CTA\.?\s*PROPIA)\b/, 'Régimen General'],
+        [/\b(?:NUEVO RUS|NRUS|NUEVO REGIMEN UNICO SIMPLIFICADO)\b/, 'NRUS']
+      ].filter(([re])=>re.test(line)).map(([,name])=>name);
+      if (!code && !labels.length) continue;
+      if (labels.length > 1 || (code && labels.length && code !== labels[0])) { ambiguous = true; continue; }
+      const dates = [...line.matchAll(/\b(\d{2})[/-](\d{2})[/-](\d{4})\b/g)];
+      if (!explicit && !dates.length) { ambiguous = true; continue; }
+      if (dates.length > 1 && (hasEndColumn || !explicit)) { ambiguous = true; continue; }
+      if (dates.length) {
+        const [,d,m,y] = dates[0], iso = y+'-'+m+'-'+d;
+        const date = new Date(iso+'T00:00:00Z');
+        if (!Number.isFinite(+date) || date.toISOString().slice(0,10)!==iso) { ambiguous = true; continue; }
+        if (iso > today) continue;
+      }
+      found.set(code || labels[0], i+1);
+    }
+  }
+  if (!ambiguous && found.size===1) return [...found][0];
+  warnings.push('Confirma el régimen vigente en el Registro de Tributos Afectos de una ficha RUC actualizada.');
+}
+
 function inspect(pages,kind){const fields={},facts={},warnings=[];const add=(key,value,page)=>{if(value!==undefined&&value!==null&&value!=='')fields[key]={value,page,source:kind}};const fact=(key,value,page)=>{if(value!==undefined&&value!==null)facts[key]={value,page,source:kind}};const pick=(text,re)=>text.match(re)?.[1];const page1=normalize(pages[0]);const ruc=pick(page1,/(?:Numero de RUC|RUC)\s*[:\-]?\s*(\d{11})\b/i)||pick(page1,/\b(\d{11})\s*[-–]\s*[A-Z]/);add('ruc',ruc,1);
 if(kind==='ruc'){
 if(!/FICHA\s+RUC|COMPROBANTE DE INFORMACION REGISTRADA|CONSULTA RUC/i.test(page1))throw Error('No se reconoce la ficha RUC');
 for(let i=0;i<pages.length;i++){const t=normalize(pages[i]);const line=(re)=>pick(t,re)?.trim();const name=line(/(?:Razon Social|Apellidos y Nombres|Nombre o Razon Social)\s*:\s*([^\n]+)/i)||line(/\b\d{11}\s*[-–]\s*([^\n]+)/);if(name)add('empresa',name,i+1);
 for(const [key,re] of [['estadoRuc',/Estado del Contribuyente\s*:\s*([^\n]+)/i],['condicionRuc',/Condicion del Contribuyente\s*:\s*([^\n]+)/i],['actividadEconomica',/(?:Actividad Economica Principal|Principal)\s*:\s*([^\n]+)/i],['inicioActividades',/Fecha de Inicio de Actividades\s*:\s*([^\n]+)/i],['direccion',/Domicilio Fiscal\s*:\s*([^\n]+)/i]]){const v=line(re);if(v)add(key,v,i+1);}
-const active=t.split('\n').filter(l=>/RENTA.*(?:ACTIVO|AFECTO)\s*$/i.test(l)&&!/INACTIVO|NO AFECTO/i.test(l));for(const l of active){const regime=/MYPE TRIBUTARIO/i.test(l)?'RMT':/REGIMEN GENERAL/i.test(l)?'Régimen General':/REGIMEN ESPECIAL/i.test(l)?'RER':/NUEVO RUS/i.test(l)?'NRUS':null;if(regime)add('regimen',regime,i+1);}
 }
+const vigente=regimenFicha(pages,warnings);
+if(vigente)add('regimen',...vigente);
 }else if(kind==='reporte'){if(!/REPORTE TRIBUTARIO/i.test(page1))throw Error('No se reconoce el reporte tributario');const original=pages[0];const name=original.match(/REPORTE TRIBUTARIO[^\n]*\n(?:[^\n]*Emitido el[^\n]*\n)?([\s\S]{5,230}?)\s*RUC\s*:/i)?.[1]?.replace(/Emitido el[^\n]*/g,'').replace(/\s+/g,' ').trim();if(name&&!/SUNAT|INFORMACION/i.test(name))add('empresa',name,1);
 for(let i=0;i<pages.length;i++){const t=normalize(pages[i]);const a=pick(t,/Numero de trabajadores dependientes\s*:?\s*(\d+)\s*(?:\n|$)/i);if(a!==undefined)add('trabajadores',Number(a),i+1);const c=pick(t,new RegExp('Total Activos Netos\\s+'+money+'\\s*(?:\\n|$)','i'));if(c!==undefined)fact('activosNetos',num(c),i+1);if(/Actividad de Comercio Exterior[^\n]*IMPORTADOR/i.test(t))fact('comercioExterior','Importador/exportador',i+1);if(/Present[oó] declaraci[oó]n\s+Si/i.test(t))fact('antecedenteITAN',true,i+1);
 for(const [key,label] of [['ingresosActualMonto','Ingresos netos acumulados del ejercicio corriente'],['ingresosNetosPrevMonto','Ingresos netos del ejercicio anterior'],['ingresosBrutosPrevMonto','Ingresos brutos del ejercicio anterior']]){const v=pick(t,new RegExp('(?:^|\\n)\\s*'+label+'\\s*:?\\s*'+money+'\\s*(?:\\n|$)','i'));if(v!==undefined)add(key,num(v),i+1);}
