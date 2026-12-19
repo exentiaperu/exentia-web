@@ -69,3 +69,23 @@ function schedule(first){
 new IntersectionObserver(([entry])=>{active=entry.isIntersecting&&entry.intersectionRatio>=.35;schedule(true)},{threshold:[0,.35]}).observe(photo)
 document.addEventListener('visibilitychange',()=>schedule(true));motion.addEventListener('change',()=>schedule(true))
 })()
+
+// Keep the mobile reading area and the player controls free of floating links.
+;(()=>{
+const small=matchMedia('(max-width:840px)')
+const sections=[document.querySelector('#liderazgo'),document.querySelector('#institucional')]
+const buttons=[document.querySelector('.floating-wa'),document.querySelector('.ex-up')].filter(Boolean)
+let last=false,scheduled=false
+function check(){
+ scheduled=false
+ const blocked=small.matches&&sections.some(section=>{
+  const box=section.getBoundingClientRect()
+  return box.top<innerHeight&&box.bottom>innerHeight-165
+ })
+ if(last===blocked)return
+ last=blocked
+ buttons.forEach(button=>{if(blocked)button.style.visibility='hidden';else button.style.removeProperty('visibility')})
+}
+function update(){if(!scheduled){scheduled=true;requestAnimationFrame(check)}}
+addEventListener('scroll',update,{passive:true});addEventListener('resize',update);check()
+})()
