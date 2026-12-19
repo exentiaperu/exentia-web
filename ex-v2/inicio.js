@@ -1,0 +1,40 @@
+(()=>{const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)], d=$('#exdetail dialog'),sel=$('#servicio')
+const services=[
+['Contabilidad integral','Desde el registro de operaciones hasta los estados financieros.','Registros contables|Conciliaciones bancarias|Cierre y estados financieros','outsourcing-contable'],
+['Asesoría tributaria','Revisamos tus operaciones y te ayudamos a anticipar riesgos.','Revisión del régimen tributario|Declaraciones mensuales y anuales|Evaluación de contingencias tributarias','asesoria-tributaria'],
+['Planillas y gestión laboral','Calculamos remuneraciones y beneficios de tu equipo.','Procesamiento de planilla|Boletas de pago|Liquidación de beneficios sociales','planillas'],
+['Servicios legales','Revisamos contratos y acuerdos de tu empresa.','Asesoría societaria|Revisión contractual|Documentación corporativa','servicios-legales'],
+['Constitución de empresas','Te acompañamos desde la elección del tipo de empresa.','Elección de forma societaria|Preparación de documentos|Orientación para el inicio de actividades','constitucion-de-empresas'],
+['Procedimientos ante SUNAT','Preparamos contigo la respuesta a una notificación.','Análisis del requerimiento|Organización de sustentos|Atención de fiscalizaciones','fiscalizacion-sunat']]
+const opt=['Contabilidad integral','Asesoría tributaria','Gestión de planillas','Servicios legales','Constitución de empresas','Servicios especiales / SUNAT']
+all('.services-grid a.service-card').forEach((card,i)=>{
+card.addEventListener('click',e=>{
+if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!d.showModal||!services[i])return
+e.preventDefault()
+const [title,desc,items]=services[i]
+d.querySelector('h2').textContent=title
+d.querySelector('p').textContent=desc
+d.querySelector('ul').replaceChildren(...items.split('|').map(x=>{let li=document.createElement('li');li.textContent=x;return li}))
+d.querySelector('.more').href=card.href
+d.querySelector('.primary').onclick=()=>{sel.value=opt[i];d.close()}
+d.showModal()
+})
+})
+d.querySelector('.close').onclick=()=>d.close()
+const toggle=()=>document.body.classList.toggle('ex-away',scrollY>$('#inicio').offsetHeight*.72)
+addEventListener('scroll',toggle,{passive:true});toggle()
+function menuOpen(open){$('nav').classList.toggle('open',open);$('#menu').setAttribute('aria-expanded',open)}
+$('#menu').onclick=()=>menuOpen(!$('nav').classList.contains('open'));$('nav').onclick=()=>menuOpen(false)
+function current(){ $('.mast').classList.toggle('solid',scrollY>30);let s=all('main section').filter(x=>x.getBoundingClientRect().top<160).pop();all('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+s?.id))}
+addEventListener('scroll',current,{passive:true});current()
+const ctx=$('canvas').getContext('2d')
+function motion(t){if(scrollY>innerHeight*1.2||document.hidden){running=false;return}running=true;ctx.clearRect(0,0,1672,941);ctx.globalCompositeOperation='lighter'
+for(let j=0;j<26;j++){let side=j%2,k=(t/8400+j*.139)%1;if(side)k=1-k
+let x=1220+k*452+side*34,y=947-k*280+12*k*k
+ctx.strokeStyle=side?'#ff5528a0':'#ffda99a8';ctx.lineWidth=2;ctx.shadowBlur=9;ctx.shadowColor=side?'red':'orange';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+22,y-13);ctx.stroke()}
+requestAnimationFrame(motion)}
+let running=false
+const media=matchMedia('(prefers-reduced-motion:reduce)')
+function resume(){if(!running&&!media.matches&&!document.hidden&&scrollY<innerHeight*1.2){running=true;requestAnimationFrame(motion)}}
+addEventListener('scroll',resume,{passive:true});document.addEventListener('visibilitychange',resume);resume()
+})();
