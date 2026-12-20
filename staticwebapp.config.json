@@ -16,5 +16,9 @@
       "route": "/acceso-denegado.html",
       "redirect": "/acceso.html"
     }
-  ]
+  ],
+  "mimeTypes": {
+    ".mp4": "video/mp4",
+    ".vtt": "text/vtt"
+  }
 }
