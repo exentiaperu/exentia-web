@@ -39,35 +39,28 @@ function resume(){if(!running&&!media.matches&&!document.hidden&&scrollY<innerHe
 addEventListener('scroll',resume,{passive:true});document.addEventListener('visibilitychange',resume);resume()
 })();
 ;(()=>{
-const photo=document.querySelector('.av-photo'),lids=document.querySelector('#av-lids')
-const motion=matchMedia('(prefers-reduced-motion:reduce)')
-const eyes=[
-['M239 153','Q305 97 365 175','Q303 182 239 153',[275,125,327,121],[274,169,325,177],[326,174,275,169]],
-['M494 198','Q549 140 611 215','Q551 216 494 198',[516,165,578,161],[521,195,573,213],[577,213,521,195]]]
-function frame(t){
- lids.setAttribute('opacity',Math.min(1,t*6))
- eyes.forEach(([start,top,bottom,a,b,c],i)=>{
- const [upper,edge,lower]=lids.children[i].children
- const curve='C'+a.map((v,j)=>v+(b[j]-v)*t).join(' ')+(i?' 611 215':' 365 175')
-
- upper.setAttribute('d',start+top+'C'+a.map((_,j)=>{let k=(j+2)%4;return a[k]+(b[k]-a[k])*t}).join(' ')+(i?' 494 198Z':' 239 153Z'))
- edge.setAttribute('d',start+curve)
- lower.setAttribute('d',(i?'M611 215':'M365 175')+bottom+'C'+[c[2],c[3]+(1-t)*10,c[0],c[1]+(1-t)*10].join(' ')+(i?' 611 215Z':' 365 175Z'))
- })
+const portrait=document.querySelector('.av-portrait')
+if(!portrait)return
+const reduced=matchMedia('(prefers-reduced-motion:reduce)')
+let visible=false
+function syncPortrait(){
+ if(!visible||document.hidden||reduced.matches){
+  portrait.pause()
+  if(reduced.matches)portrait.classList.remove('playing')
+  return
+ }
+ if(!portrait.hasAttribute('src'))portrait.src=portrait.dataset.src
+ portrait.muted=true
+ portrait.play().catch(()=>portrait.classList.remove('playing'))
 }
-let active=false,timeout,raf
-function schedule(first){
- clearTimeout(timeout); cancelAnimationFrame(raf);frame(0)
- if(!active||document.hidden||motion.matches)return
- timeout=setTimeout(()=>{let begin
- function tick(now){begin??=now;let u=now-begin
- if(u>=248){schedule(false);return}
- const k=u<83?u/83:u<109?1:(248-u)/139
- frame(k*k*(3-2*k));raf=requestAnimationFrame(tick)}
- raf=requestAnimationFrame(tick)},first?2300:5500+Math.random()*4000)
-}
-new IntersectionObserver(([entry])=>{active=entry.isIntersecting&&entry.intersectionRatio>=.35;schedule(true)},{threshold:[0,.35]}).observe(photo)
-document.addEventListener('visibilitychange',()=>schedule(true));motion.addEventListener('change',()=>schedule(true))
+portrait.addEventListener('playing',()=>portrait.classList.add('playing'))
+portrait.addEventListener('error',()=>portrait.classList.remove('playing'))
+new IntersectionObserver(([entry])=>{
+ visible=entry.isIntersecting
+ syncPortrait()
+}).observe(portrait.parentElement)
+document.addEventListener('visibilitychange',syncPortrait)
+reduced.addEventListener('change',syncPortrait)
 })()
 
 // Keep the mobile reading area and the player controls free of floating links.

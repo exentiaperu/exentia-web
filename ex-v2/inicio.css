@@ -46,8 +46,8 @@ html{scroll-padding-top:110px}
 #liderazgo{padding:clamp(48px,6vw,94px) 0;background:linear-gradient(112deg,#e6eef8,#f8fbff 78%);scroll-margin-top:4px}
 #liderazgo .av-profile{display:grid;grid-template-columns:1.02fr 1fr;align-items:center;gap:6.2%;max-width:1280px}
 .av-photo{margin:0;position:relative;isolation:isolate;line-height:0}
-.av-photo img,.av-photo svg{display:block;width:100%;height:auto;border-radius:12px}
-.av-photo svg{position:absolute;inset:0;pointer-events:none}
+.av-photo img{display:block;width:100%;height:auto;border-radius:12px}
+.av-photo .av-portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;border-radius:12px;transition:opacity .3s}.av-photo .av-portrait.playing{opacity:1}
 .av-photo img{box-shadow:0 16px 40px #0e2c501a}
 .av-photo:before{content:"";position:absolute;width:34%;height:26%;left:-10px;bottom:-10px;background:#126de2;border-radius:0 0 0 18px;z-index:-1}
 #liderazgo .av-kicker{display:flex;align-items:center;gap:14px;text-transform:uppercase;color:#095db8;font:700 12px DM,Arial;letter-spacing:.18em}
@@ -58,7 +58,7 @@ html{scroll-padding-top:110px}
 #liderazgo .av-link{display:inline-flex;gap:11px;align-items:center;color:#074f9f;font:700 16px DM,Arial;margin-top:10px;padding-bottom:6px;border-bottom:1px solid #91bde5;text-decoration:none}
 .av-link span{transition:transform .25s;font-size:21px}.av-link:hover span{transform:translateX(4px)}
 @media(max-width:840px){#liderazgo .av-profile{grid-template-columns:1fr;gap:34px;max-width:520px}#liderazgo .av-role{margin-bottom:18px}#liderazgo .av-link{font-size:15px}#liderazgo h2{margin-top:14px}.av-photo:before{bottom:-6px;left:-6px}}
-@media(prefers-reduced-motion:reduce){.av-photo svg{display:none}.av-link span{transition:none}}
+@media(prefers-reduced-motion:reduce){.av-photo .av-portrait{display:none}.av-link span{transition:none}}
 #servicios .service-no{display:flex;align-items:center;gap:14px;width:100%;font-size:13px;color:#095fc3}
 #servicios .service-no:after{margin-left:auto;font:400 22px DM;transition:transform .3s}
 #servicios .service-no svg{width:46px;height:46px;padding:5px;border-radius:9px;background:#eef5ff;transition:transform .35s,color .35s,background .35s}
