@@ -1,0 +1,11 @@
+(()=>{let choice;try{choice=localStorage.getItem('ex-policy-v1')}catch{}
+function enable(){document.querySelectorAll('script[data-ex-stat]').forEach(el=>{let s=document.createElement('script');if(el.dataset.src)s.src=el.dataset.src;else s.textContent=el.textContent;el.replaceWith(s)})}
+function init(){
+let box=document.createElement('div');box.setAttribute('role','region');box.setAttribute('aria-label','Preferencias de cookies');
+box.style='position:fixed;bottom:12px;left:12px;max-width:min(440px,calc(100vw - 24px));box-sizing:border-box;padding:16px;background:white;color:#122741;font:15px/1.45 Arial;z-index:2147483600;box-shadow:0 4px 32px #001c4433;border-radius:14px;border:1px solid #ccd9ed';
+box.innerHTML='¿Permites que usemos Google Analytics, Google Tag Manager y Microsoft Clarity para entender cómo se usa la web? Puedes cambiar tu elección en el pie de página. <a style="color:#0958ac;text-decoration:underline" href="/informacion/#cookies">Más información</a><div style="display:flex;gap:8px;margin-top:10px"></div>';
+for(let [value,label] of [['no','Rechazar'],['yes','Aceptar']]){let b=document.createElement('button');b.type='button';b.textContent=label;b.style='background:#0b3867;color:white;cursor:pointer;padding:10px;border:none;border-radius:7px;font:600 15px Arial;flex:1';b.onclick=()=>{try{localStorage.setItem('ex-policy-v1',value)}catch{}box.remove();if(value==='yes'&&choice!=='yes')enable();if(value==='no'){for(let item of document.cookie.split(';')){let k=item.split('=')[0].trim();if(/^(_ga($|_)|_gid$|_clck$|_clsk$)/.test(k))for(let d of ['',';domain=exentia.pe'])document.cookie=k+'=; Max-Age=0;path=/'+d}if(choice==='yes')location.reload()}choice=value};box.lastChild.append(b)}
+function show(){document.body.append(box);box.querySelector('button').focus({preventScroll:true})}
+let link=document.createElement('button');link.type='button';link.style='color:inherit;background:transparent;font:inherit;text-decoration:underline;border:0;cursor:pointer;padding:12px';link.textContent='Configurar cookies';link.onclick=show;(document.querySelector('footer')||document.body).append(link);
+if(choice==='yes')enable();else if(!choice&&location.pathname!='/informacion/')document.body.append(box)}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init()})();
