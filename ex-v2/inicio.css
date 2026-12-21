@@ -77,3 +77,74 @@ html{scroll-padding-top:110px}
 #institucional summary{cursor:pointer;color:#b0d9ff;font-size:14px;margin-top:23px}
 #institucional details p{font-size:14px}
 @media(max-width:810px){.film-layout{grid-template-columns:1fr;gap:24px}}
+
+
+/* EXENTIA — motion and editorial polish. Keep the original Lima photograph. */
+@keyframes exCityDrift{
+  0%{transform:translate(-50%,-50%) scale(1.035)}
+  100%{transform:translate(-51.6%,-49.2%) scale(1.13)}
+}
+#exv2 .city{
+  animation:exCityDrift 22s ease-in-out infinite alternate;
+  transform-origin:58% 58%;
+  will-change:transform;
+  pointer-events:none;
+}
+#exv2 .city.ex-offscreen{animation-play-state:paused}
+#exv2 .city canvas{display:block;pointer-events:none}
+#exv2 #inicio{
+  min-height:700px;
+  height:clamp(700px,90svh,1000px);
+}
+#exv2 #inicio:after{
+  background:linear-gradient(90deg,#03152fe8 0%,#04172ec4 27%,#061d3b70 59%,#061c3520 100%),
+             linear-gradient(0deg,#06152f9c,transparent 37%,#06152f54);
+}
+#exv2 .mast{transition:background .35s ease,border-color .35s ease}
+#exv2 .mast.solid{backdrop-filter:blur(14px);background:#071c36ed}
+#exv2 .lead{padding-top:106px}
+#exv2 .lead h1{font-size:clamp(52px,5.9vw,94px);max-width:1040px;text-shadow:0 2px 24px #00122955}
+#exv2 .lead p{max-width:590px}
+#exv2 .primary{background:linear-gradient(115deg,#0b64df,#087af0);box-shadow:0 7px 28px #0069e03d}
+#exv2 .primary:hover{background:#0a60cf;box-shadow:0 10px 32px #0069e065}
+#exv2 a:focus-visible,#exv2 button:focus-visible,#exdetail a:focus-visible,#exdetail button:focus-visible{outline:3px solid #8ac9ff;outline-offset:5px}
+#exv2 .explore{bottom:32px}
+#servicios .service-card{
+  position:relative;
+  transition:background-color .3s ease,color .3s ease,opacity .65s,transform .65s;
+}
+#servicios .service-card::before{
+  content:"";position:absolute;left:0;bottom:0;width:100%;height:2px;
+  transform:scaleX(0);transform-origin:left;background:#1678e8;transition:transform .35s ease;pointer-events:none;
+}
+#servicios .service-card:is(:hover,:focus-visible)::before{transform:scaleX(1)}
+#liderazgo .av-photo img,#liderazgo .av-photo video{border-radius:10px}
+#institucional{background:radial-gradient(ellipse at 100% 5%,#1b426e55,transparent 55%),linear-gradient(125deg,#05172e,#112f55)}
+@media(prefers-reduced-motion:no-preference){
+ .services-grid .reveal:nth-child(even),.steps .reveal:nth-child(2),.proof-stack .reveal:nth-child(2){transition-delay:65ms}
+ .steps .reveal:nth-child(3),.proof-stack .reveal:nth-child(3){transition-delay:125ms}
+}
+@media(max-width:840px){
+ #exv2 #inicio{min-height:720px;height:clamp(720px,92svh,900px)}
+ #exv2 .lead{padding-top:82px}
+ #exv2 .lead h1{font-size:clamp(44px,8vw,65px)}
+ #exv2 #inicio:after{background:linear-gradient(90deg,#03152ff0,#04172fa8 65%,#04172f65),linear-gradient(0deg,#03152fa8,transparent 40%)}
+}
+@media(max-width:680px){
+ #exv2 #inicio{min-height:700px;height:clamp(700px,94svh,850px)}
+ #exv2 .city{left:14%}
+ #exv2 .lead{padding-top:76px}
+ #exv2 .lead h1{font-size:clamp(36px,10.2vw,54px);margin:20px 0;line-height:1.05}
+ #exv2 .lead p{font-size:16px;margin:14px 0}
+ #exv2 .hero-actions{margin-top:22px}
+ #exv2 .explore{bottom:24px}
+}
+@media(max-width:360px){
+ #exv2 #inicio{min-height:735px}
+ #exv2 .lead h1{font-size:35px}
+}
+@media(prefers-reduced-motion:reduce){
+ #exv2 .city{animation:none!important;transform:translate(-50%,-50%);will-change:auto}
+ #exv2 .city canvas{display:none}
+ #exv2 .mast,#servicios .service-card,#servicios .service-card::before{transition:none!important}
+}
