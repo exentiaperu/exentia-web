@@ -27,16 +27,49 @@ function menuOpen(open){$('nav').classList.toggle('open',open);$('#menu').setAtt
 $('#menu').onclick=()=>menuOpen(!$('nav').classList.contains('open'));$('nav').onclick=()=>menuOpen(false)
 function current(){ $('.mast').classList.toggle('solid',scrollY>30);let s=all('main section').filter(x=>x.getBoundingClientRect().top<160).pop();all('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(s?.id==='nosotros'?'liderazgo':s?.id)))}
 addEventListener('scroll',current,{passive:true});current()
-const ctx=$('canvas').getContext('2d')
-function motion(t){if(scrollY>innerHeight*1.2||document.hidden){running=false;return}running=true;ctx.clearRect(0,0,1672,941);ctx.globalCompositeOperation='lighter'
-for(let j=0;j<26;j++){let side=j%2,k=(t/8400+j*.139)%1;if(side)k=1-k
-let x=1220+k*452+side*34,y=947-k*280+12*k*k
-ctx.strokeStyle=side?'#ff5528a0':'#ffda99a8';ctx.lineWidth=2;ctx.shadowBlur=9;ctx.shadowColor=side?'red':'orange';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+22,y-13);ctx.stroke()}
-requestAnimationFrame(motion)}
-let running=false
+const city=$('#inicio .city'), canvas=city?.querySelector('canvas'), ctx=canvas?.getContext('2d')
 const media=matchMedia('(prefers-reduced-motion:reduce)')
-function resume(){if(!running&&!media.matches&&!document.hidden&&scrollY<innerHeight*1.2){running=true;requestAnimationFrame(motion)}}
-addEventListener('scroll',resume,{passive:true});document.addEventListener('visibilitychange',resume);resume()
+let frame=0, last=0, visible=true
+// Decorative motion only: avoid rendering when the hero is offscreen or the tab is hidden.
+function motion(t){
+ frame=0
+ if(!ctx||!visible||document.hidden||media.matches)return
+ if(t-last>=1000/30){
+  last=t
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  ctx.globalCompositeOperation='lighter'
+  for(let j=0;j<26;j++){
+   const side=j%2, phase=(t/(side?10000:7800)+j*.139)%1, k=side?1-phase:phase
+   const x=1220+k*452+side*34, y=947-k*280+12*k*k
+   const fade=Math.min(1,phase*12,(1-phase)*12)
+   const len=13+14*k
+   const glow=ctx.createLinearGradient(x-len,y+len*.58,x+len,y-len*.58)
+   const color=side?'255,91,57':'255,218,163'
+   glow.addColorStop(0,'rgba('+color+',0)')
+   glow.addColorStop(.66,'rgba('+color+','+(fade*.56)+')')
+   glow.addColorStop(1,'rgba('+color+','+(fade*.92)+')')
+   ctx.strokeStyle=glow;ctx.lineWidth=1.4+k*1.2;ctx.shadowBlur=6
+   ctx.shadowColor='rgba('+color+',.75)'
+   ctx.beginPath();ctx.moveTo(x-len,y+len*.58);ctx.lineTo(x+len,y-len*.58);ctx.stroke()
+  }
+ }
+ frame=requestAnimationFrame(motion)
+}
+function syncMotion(){
+ const active=visible&&!document.hidden&&!media.matches
+ city?.classList.toggle('ex-offscreen',!active)
+ if(!active){
+  if(frame)cancelAnimationFrame(frame)
+  frame=0
+  if(media.matches&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height)
+ }else if(ctx&&!frame){last=0;frame=requestAnimationFrame(motion)}
+}
+if(city&&'IntersectionObserver' in window){
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;syncMotion()}).observe($('#inicio'))
+}
+document.addEventListener('visibilitychange',syncMotion)
+media.addEventListener('change',syncMotion)
+syncMotion()
 })();
 ;(()=>{
 const portrait=document.querySelector('.av-portrait')
